@@ -146,7 +146,13 @@ void Oscillator::Write(int position) {
 
     angle = std::min(std::max(angle, 0), 180);
 
-    uint32_t duty = (uint32_t)(((angle / 180.0) * 2.0 + 0.5) * 8191 / 20.0);
+    // 0~180 度线性映射到 500~2400 us（SG90 标准），再换算成 13 bit 占空比。
+    // 20 ms 周期、13 bit（8191）满量程，所以 duty = pulse_us / 20000 * 8191。
+    // 原先 180 度对应 2500 us，比 SG90 手册多 100 us，极限角会顶住机械限位。
+    const float pulse_us =
+        SERVO_MIN_PULSEWIDTH_US +
+        (angle / 180.0f) * (SERVO_MAX_PULSEWIDTH_US - SERVO_MIN_PULSEWIDTH_US);
+    uint32_t duty = (uint32_t)(pulse_us * 8191.0f / 20000.0f + 0.5f);
 
     ESP_ERROR_CHECK(ledc_set_duty(ledc_speed_mode_, ledc_channel_, duty));
     ESP_ERROR_CHECK(ledc_update_duty(ledc_speed_mode_, ledc_channel_));

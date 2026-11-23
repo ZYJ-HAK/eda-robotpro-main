@@ -64,6 +64,8 @@ public:
     void Walk(float steps = 4, int period = 1000, int dir = FORWARD);
     void Turn(float steps = 4, int period = 2000, int dir = LEFT);
     void Sit(int period = 1500);
+    void LieDown(int period = 1500);  // 趴下：前腿向前伸、后腿向后伸
+    void Kneel(int period = 1500);    // 跪下：前腿趴下、后腿保持站立
     void Stand(int period = 1500);
     void Stretch(int period = 2000);
     void Shake(int period = 1000);

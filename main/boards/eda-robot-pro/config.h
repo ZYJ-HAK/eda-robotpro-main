@@ -20,6 +20,8 @@
 // 按钮配置
 #define BOOT_BUTTON_GPIO        GPIO_NUM_0
 #define TOUCH_BUTTON_GPIO       GPIO_NUM_14
+// key2：长按 3 秒进入配网模式（设置 force_ap 后重启，开热点等手机配网）
+#define KEY2_BUTTON_GPIO        GPIO_NUM_11
 // OLED显示屏配置 (SSD1306 128x64)
 #define DISPLAY_SDA_PIN GPIO_NUM_12
 #define DISPLAY_SCL_PIN GPIO_NUM_13

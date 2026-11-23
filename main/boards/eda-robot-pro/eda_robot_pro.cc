@@ -25,6 +25,7 @@ private:
     Display* display_ = nullptr;
     Button boot_button_;
     Button touch_button_;
+    Button key2_button_;
     void InitializeDisplayI2c() {
         i2c_master_bus_config_t bus_config = {
             .i2c_port = (i2c_port_t)0,
@@ -45,24 +46,24 @@ private:
         // SSD1306 config
         esp_lcd_panel_io_i2c_config_t io_config = {
             .dev_addr = 0x3C,
-            .on_color_trans_done = nullptr,
-            .user_ctx = nullptr,
+            .scl_speed_hz = 400 * 1000,
             .control_phase_bytes = 1,
             .dc_bit_offset = 6,
             .lcd_cmd_bits = 8,
             .lcd_param_bits = 8,
+            .on_color_trans_done = nullptr,
+            .user_ctx = nullptr,
             .flags = {
                 .dc_low_on_data = 0,
                 .disable_control_phase = 0,
             },
-            .scl_speed_hz = 400 * 1000,
         };
 
-        ESP_ERROR_CHECK(esp_lcd_new_panel_io_i2c_v2(display_i2c_bus_, &io_config, &panel_io_));
+        ESP_ERROR_CHECK(esp_lcd_new_panel_io_i2c(display_i2c_bus_, &io_config, &panel_io_));
 
         ESP_LOGI(TAG, "Install SSD1306 driver");
         esp_lcd_panel_dev_config_t panel_config = {};
-        panel_config.reset_gpio_num = -1;
+        panel_config.reset_gpio_num = GPIO_NUM_NC;
         panel_config.bits_per_pixel = 1;
 
         esp_lcd_panel_ssd1306_config_t ssd1306_config = {
@@ -104,13 +105,19 @@ void InitializeButtons() {
             Application::GetInstance().StopListening();
         });
 
+        // 长按 key2 满 3 秒：写入 force_ap 然后重启，开机直接进 AP 配网
+        key2_button_.OnLongPress([this]() {
+            ESP_LOGW(TAG, "key2 长按 3 秒，进入配网模式");
+            ResetWifiConfiguration();
+        });
 
     }
 
 public:
     EDARobotPro() :
         boot_button_(BOOT_BUTTON_GPIO),
-        touch_button_(TOUCH_BUTTON_GPIO){
+        touch_button_(TOUCH_BUTTON_GPIO),
+        key2_button_(KEY2_BUTTON_GPIO, false, 3000) {
         InitializeDisplayI2c();
         InitializeSsd1306Display();
         InitializeEDARobotDogController();

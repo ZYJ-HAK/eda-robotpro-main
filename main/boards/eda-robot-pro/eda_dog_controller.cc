@@ -43,7 +43,9 @@ private:
     ACTION_LIFT_LEFT_REAR = 8,
     ACTION_LIFT_RIGHT_FRONT = 9,
     ACTION_LIFT_RIGHT_REAR = 10,
-    ACTION_HOME = 11
+    ACTION_HOME = 11,
+    ACTION_LIE_DOWN = 12,
+    ACTION_KNEEL = 13
   };
 
   static void ActionTask(void *arg) {
@@ -91,10 +93,19 @@ private:
         case ACTION_HOME:
           controller->dog_.Home();
           break;
+        case ACTION_LIE_DOWN:
+          controller->dog_.LieDown(params.speed);
+          break;
+        case ACTION_KNEEL:
+          controller->dog_.Kneel(params.speed);
+          break;
         }
 
+        // 趴下、跪下、坐下都要停在目标姿态，不能自动回中位，否则等于没做
         if (params.action_type != ACTION_HOME &&
-            params.action_type != ACTION_SIT) {
+            params.action_type != ACTION_SIT &&
+            params.action_type != ACTION_LIE_DOWN &&
+            params.action_type != ACTION_KNEEL) {
           controller->dog_.Home();
         }
         controller->is_action_in_progress_ = false;
@@ -220,6 +231,30 @@ public:
                          QueueAction(ACTION_STRETCH, 1, speed, 0, 0);
                          return true;
                        });
+
+    mcp_server.AddTool(
+        "self.dog.lie_down",
+        "趴下。前腿向前伸、后腿向后伸，身体下压到趴姿，动作完成后保持趴着不"
+        "起身。speed: 动作时长(500-3000 毫秒，数值越大越慢，默认 1500)",
+        PropertyList(
+            {Property("speed", kPropertyTypeInteger, 1500, 500, 3000)}),
+        [this](const PropertyList &properties) -> ReturnValue {
+          int speed = properties["speed"].value<int>();
+          QueueAction(ACTION_LIE_DOWN, 1, speed, 0, 0);
+          return true;
+        });
+
+    mcp_server.AddTool(
+        "self.dog.kneel",
+        "跪下。前腿趴下、后腿保持站立撑住身体，动作完成后保持跪姿不起身。"
+        "speed: 动作时长(500-3000 毫秒，数值越大越慢，默认 1500)",
+        PropertyList(
+            {Property("speed", kPropertyTypeInteger, 1500, 500, 3000)}),
+        [this](const PropertyList &properties) -> ReturnValue {
+          int speed = properties["speed"].value<int>();
+          QueueAction(ACTION_KNEEL, 1, speed, 0, 0);
+          return true;
+        });
 
     mcp_server.AddTool("self.dog.shake",
                        "摇摆。speed: 摇摆速度(500-2000，数值越小越快)",

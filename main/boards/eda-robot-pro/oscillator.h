@@ -13,7 +13,7 @@
 #endif
 
 #define SERVO_MIN_PULSEWIDTH_US 500          // 最小脉宽（微秒）
-#define SERVO_MAX_PULSEWIDTH_US 2500         // 最大脉宽（微秒）
+#define SERVO_MAX_PULSEWIDTH_US 2400         // 最大脉宽（微秒，SG90 180 度标准）
 #define SERVO_MIN_DEGREE -90                 // 最小角度
 #define SERVO_MAX_DEGREE 90                  // 最大角度
 #define SERVO_TIMEBASE_RESOLUTION_HZ 1000000 // 1MHz, 1us per tick

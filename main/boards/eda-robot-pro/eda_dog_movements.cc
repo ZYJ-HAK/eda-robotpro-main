@@ -505,6 +505,73 @@ int current_pos[SERVO_COUNT];
   MoveServos(100, current_pos);
 }
 
+void EDARobotDog::LieDown(int period) {
+  // 目标姿态：前腿向前伸、后腿向后伸。
+  // 数值方向取自 Stretch()/Sleep() 中已验证过的对称关系：
+  //   左前 0 / 右前 180 为前腿向前，左后 180 / 右后 0 为后腿向后。
+  // 若实机方向相反，把对应腿改成 180 减原值，不要改这里的结构。
+  const int kTarget[SERVO_COUNT] = {
+      0,    // LEFT_FRONT_LEG
+      180,  // LEFT_REAR_LEG
+      180,  // RIGHT_FRONT_LEG
+      0,    // RIGHT_REAR_LEG
+  };
+
+  int from[SERVO_COUNT];
+  for (int i = 0; i < SERVO_COUNT; i++) {
+    from[i] = (servo_pins_[i] != -1) ? servo_[i].GetPosition()
+                                     : LEG_HOME_POSITION;
+  }
+
+  // 分 6 段线性逼近：MoveServos 每个周期只走 increment，一次跨 180 度会
+  // 让四腿同时猛甩。分段后每段位移不超过 30 度，起停落差小很多。
+  const int kSegments = 6;
+  int seg_period = period / kSegments;
+  if (seg_period < 60) {
+    seg_period = 60;  // MoveServos 在 time<=10 时是瞬移，必须留足时间
+  }
+
+  for (int s = 1; s <= kSegments; s++) {
+    int waypoint[SERVO_COUNT];
+    for (int i = 0; i < SERVO_COUNT; i++) {
+      waypoint[i] = from[i] + (kTarget[i] - from[i]) * s / kSegments;
+    }
+    MoveServos(seg_period, waypoint);
+  }
+}
+
+void EDARobotDog::Kneel(int period) {
+  // 跪下：只有前腿下压到趴姿，后腿留在站立中位撑住后半身。
+  // 前腿方向与 LieDown() 相同（左前 0 / 右前 180），实机已验证。
+  const int kTarget[SERVO_COUNT] = {
+      0,                // LEFT_FRONT_LEG   前腿向前伸
+      LEG_HOME_POSITION,  // LEFT_REAR_LEG  后腿不动，保持站立
+      180,              // RIGHT_FRONT_LEG  前腿向前伸
+      LEG_HOME_POSITION,  // RIGHT_REAR_LEG 后腿不动，保持站立
+  };
+
+  int from[SERVO_COUNT];
+  for (int i = 0; i < SERVO_COUNT; i++) {
+    from[i] = (servo_pins_[i] != -1) ? servo_[i].GetPosition()
+                                     : LEG_HOME_POSITION;
+  }
+
+  // 与 LieDown 相同的 6 段逼近：前腿一次跨 90 度，不分段会甩得很猛
+  const int kSegments = 6;
+  int seg_period = period / kSegments;
+  if (seg_period < 60) {
+    seg_period = 60;
+  }
+
+  for (int s = 1; s <= kSegments; s++) {
+    int waypoint[SERVO_COUNT];
+    for (int i = 0; i < SERVO_COUNT; i++) {
+      waypoint[i] = from[i] + (kTarget[i] - from[i]) * s / kSegments;
+    }
+    MoveServos(seg_period, waypoint);
+  }
+}
+
 void EDARobotDog::Stand(int period) {
   // 站立：所有腿回到中立位置
   Home();
