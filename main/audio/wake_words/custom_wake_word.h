@@ -5,6 +5,8 @@
 #include <esp_mn_iface.h>
 #include <esp_mn_models.h>
 #include <model_path.h>
+#include <freertos/FreeRTOS.h>
+#include <freertos/task.h>
 
 #include <deque>
 #include <string>

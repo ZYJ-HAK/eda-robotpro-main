@@ -1,35 +1,44 @@
 ## IDF Component Manager Manifest File
 dependencies:
   waveshare/esp_lcd_sh8601: 1.0.2
-  espressif/esp_lcd_ili9341: ==1.2.0
-  espressif/esp_lcd_gc9a01: ==2.0.1
+  espressif/esp_lcd_ili9341: ^2.1.0
+  espressif/esp_lcd_gc9a01: ^2.0.4
   espressif/esp_lcd_st77916: ^1.0.1
-  espressif/esp_lcd_axs15231b: ^1.0.0
+  espressif/esp_lcd_axs15231b: ^2.1.0
   espressif/esp_lcd_st7701:
     version: ^1.1.4
     rules:
     - if: target in [esp32s3, esp32p4]
   espressif/esp_lcd_st7796:
-    version: 1.3.5
+    version: ^1.5.0
     rules:
     - if: target in [esp32, esp32s2, esp32s3, esp32p4]
   espressif/esp_lcd_spd2010: ==1.0.2
-  espressif/esp_io_expander_tca9554: ==2.0.0
+  espressif/esp_io_expander_tca9554: ^2.0.3
   espressif/esp_lcd_panel_io_additions: ^1.0.1
-  78/esp_lcd_nv3023: ~1.0.0
+  # 【2026-11-20 实验：IDF 6.1.1 适配】78/esp_lcd_nv3023 仍使用 IDF 6 已删除的
+  # esp_lcd_panel_dev_config_t::rgb_endian / color_space，第三方仓库无更新版本。
+  # EDA_ROBOT_PRO 板型用 OLED(sh1106)，不使用该屏，故临时停用。
+  # 78/esp_lcd_nv3023: ~1.0.0
   78/esp-wifi-connect: ~2.6.1
   78/esp-opus-encoder: ~2.4.1
   78/esp-ml307: ~3.3.6
   78/xiaozhi-fonts: ~1.5.4
   espressif/led_strip: ~3.0.1
-  espressif/esp_codec_dev: ~1.4.0
+  espressif/esp_codec_dev: ^1.6.0
   espressif/esp-sr: ~2.1.5
   espressif/button: ~4.1.3
   espressif/knob: ^1.0.0
-  espressif/esp_video:
-    version: '==1.3.1' # for compatibility. update version may need to modify this project code.
-    rules:
-    - if: target not in [esp32]
+  # 【2026-11-20 实验：IDF 6.1.1 适配】原为 ==1.3.1。1.3.1 依赖的 esp_cam_sensor 1.x 调用了
+  # IDF 6.1 已改签名的私有 SPI 接口（spicommon_dma_chan_alloc / spicommon_bus_initialize_io），
+  # 且主代码 display/jpg 与 boards/common/esp32_camera.cc 需要它提供的 linux/videodev2.h。
+  # 因此升级到 2.x（随 esp_cam_sensor 2.x，支持 IDF 6）。
+  espressif/esp_video: ^2.6.0
+  # 原配置（IDF 5.x 下使用）：
+  # espressif/esp_video:
+  #   version: '==1.3.1' # for compatibility. update version may need to modify this project code.
+  #   rules:
+  #   - if: target not in [esp32]
   espressif/esp_lcd_touch_ft5x06: ~1.0.7
   espressif/esp_lcd_touch_gt911: ^1
   espressif/esp_lcd_touch_gt1151: ^1
@@ -42,19 +51,24 @@ dependencies:
   espressif2022/esp_emote_gfx: ^1.1.2
   espressif/adc_mic: ^0.2.1
   espressif/esp_mmap_assets: '>=1.2'
-  txp666/otto-emoji-gif-component:
-    version: 1.0.2
-    rules:
-    - if: target not in [esp32c5]
+  # 【2026-11-20 屏蔽】txp666/otto-emoji-gif-component 1.0.2 已被组件仓库下架（yanked），
+  # 导致依赖求解直接失败。该组件只被 main/boards/otto-robot/ 引用，
+  # 本项目使用 EDA_ROBOT_PRO 板型，不会编译该目录。
+  # txp666/otto-emoji-gif-component:
+  #   version: 1.0.2
+  #   rules:
+  #   - if: target not in [esp32c5]
   
   espressif/adc_battery_estimation: ^0.2.0
   espressif/esp_new_jpeg: ^0.6.1
 
-  # SenseCAP Watcher Board
-  wvirgil123/sscma_client:
-    version: 1.0.2
-    rules:
-    - if: target in [esp32s3]
+  # 【2026-11-20 实验：IDF 6.1.1 适配】wvirgil123/sscma_client 1.0.2 只声明了旧 driver
+  # 聚合组件，缺 esp_driver_gpio/i2c，IDF 6 下找不到 driver/gpio.h。
+  # 它仅被 SenseCAP Watcher 板型使用，EDA_ROBOT_PRO 不用，故临时停用。
+  # wvirgil123/sscma_client:
+  #   version: 1.0.2
+  #   rules:
+  #   - if: target in [esp32s3]
 
   tny-robotics/sh1106-esp-idf: ^1.0.0
   waveshare/esp_lcd_jd9365_10_1:
@@ -90,6 +104,14 @@ dependencies:
     version: 1.1.0
     rules:
     - if: target in [esp32p4]
+
+  # ESP-IDF 6.x 起 esp-mqtt 已从 IDF 核心仓库移出，改为托管组件；
+  # 而 78/esp-ml307 仍 REQUIRES mqtt，因此这里必须显式引入，否则配置阶段报
+  # "Failed to resolve component 'mqtt'"。IDF 5.x 下加了也无副作用。
+  espressif/mqtt: '*'
+
+  # 同理：IDF 6.x 移除了内置 json(cJSON) 组件，78/esp-wifi-connect 仍 REQUIRES json。
+  espressif/cjson: '^1.7.19'
 
   ## Required IDF version
   idf:
