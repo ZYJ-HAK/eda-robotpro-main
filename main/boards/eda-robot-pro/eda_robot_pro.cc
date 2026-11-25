@@ -12,7 +12,9 @@
 #include <esp_err.h>
 #include <freertos/FreeRTOS.h>
 #include <freertos/task.h>
-#include <string_view>
+
+#include <cstring>
+#include <memory>
 
 #include "assets.h"
 
@@ -39,21 +41,143 @@ uint32_t DuetNowMs() {
   return static_cast<uint32_t>(esp_timer_get_time() / 1000);
 }
 
-// 整段音轨一次性交给音频服务。PlaySound 会阻塞到入队完成，
-// 必须跑在独立任务里，否则会把主循环卡住整整一段台词。
-// 栈 6144 为初值，需用 uxTaskGetStackHighWaterMark 实测后收敛。
+// 音频任务的提前推送量。队列深度为 40 包 × 60 ms，这里只提前推 500 ms，
+// 既能保证不断音，又能让中止延迟控制在半秒内。需按实际听感调整。
+constexpr uint32_t kAudioLeadMs = 500;
+
+// 音频代际。每次停声递增，任务发现自己的代际过期就主动退出。
+// 用代际而不是布尔标志，避免旧任务在标志被重置后重新"复活"。
+volatile uint32_t s_audio_generation = 0;
+
+// 把 ogg 拆成 opus 包逐包推送，每推一包检查一次中止标志。
+// 与 AudioService::PlaySound 的区别就在这里：PlaySound 一旦开始必须推完整段，
+// 无法中断，因此无法实现"切回 AI 模式立即停声"。
+void StreamOggInterruptibly(const uint8_t* buf, size_t size, uint32_t gen) {
+  AudioService& audio = Application::GetInstance().GetAudioService();
+  const uint32_t start_ms = DuetNowMs();
+  size_t offset = 0;
+  bool seen_head = false;
+  bool seen_tags = false;
+  int sample_rate = 16000;
+  uint32_t packet_index = 0;
+
+  while (offset + 27 <= size) {
+    if (gen != s_audio_generation) {
+      return;
+    }
+    // 定位下一个 OggS 页头
+    size_t pos = offset;
+    while (pos + 4 <= size && !(buf[pos] == 'O' && buf[pos + 1] == 'g' &&
+                                buf[pos + 2] == 'g' && buf[pos + 3] == 'S')) {
+      pos += 1;
+    }
+    if (pos + 27 > size) {
+      return;
+    }
+    const uint8_t* page = buf + pos;
+    const uint8_t page_segments = page[26];
+    const size_t seg_table = pos + 27;
+    if (seg_table + page_segments > size) {
+      return;
+    }
+    size_t body_size = 0;
+    for (size_t i = 0; i < page_segments; ++i) {
+      body_size += page[27 + i];
+    }
+    const size_t body = seg_table + page_segments;
+    if (body + body_size > size) {
+      return;
+    }
+
+    size_t cur = body;
+    size_t seg = 0;
+    while (seg < page_segments) {
+      size_t packet_len = 0;
+      const size_t packet_start = cur;
+      bool continued = false;
+      do {
+        const uint8_t lacing = page[27 + seg];
+        seg += 1;
+        packet_len += lacing;
+        cur += lacing;
+        continued = (lacing == 255);
+      } while (continued && seg < page_segments);
+
+      if (packet_len == 0) {
+        continue;
+      }
+      const uint8_t* packet_ptr = buf + packet_start;
+
+      if (!seen_head) {
+        if (packet_len >= 19 &&
+            std::memcmp(packet_ptr, "OpusHead", 8) == 0) {
+          seen_head = true;
+          if (packet_len >= 16) {
+            sample_rate = packet_ptr[12] | (packet_ptr[13] << 8) |
+                          (packet_ptr[14] << 16) | (packet_ptr[15] << 24);
+          }
+        }
+        continue;
+      }
+      if (!seen_tags) {
+        if (packet_len >= 8 && std::memcmp(packet_ptr, "OpusTags", 8) == 0) {
+          seen_tags = true;
+        }
+        continue;
+      }
+
+      // 节流：让推送进度跟随时间轴，每包固定 60 ms
+      const uint32_t target_ms = packet_index * 60;
+      while (gen == s_audio_generation &&
+             (DuetNowMs() - start_ms) + kAudioLeadMs < target_ms) {
+        vTaskDelay(pdMS_TO_TICKS(10));
+      }
+      if (gen != s_audio_generation) {
+        return;
+      }
+
+      // 队列满时重试：move 之后原对象不可用，所以每次重建
+      bool pushed = false;
+      while (gen == s_audio_generation && !pushed) {
+        auto packet = std::make_unique<AudioStreamPacket>();
+        packet->sample_rate = sample_rate;
+        packet->frame_duration = 60;
+        packet->payload.assign(packet_ptr, packet_ptr + packet_len);
+        pushed = audio.PushPacketToDecodeQueue(std::move(packet), false);
+        if (!pushed) {
+          vTaskDelay(pdMS_TO_TICKS(10));
+        }
+      }
+      if (gen != s_audio_generation) {
+        return;
+      }
+      packet_index += 1;
+    }
+    offset = body + body_size;
+  }
+}
+
+// 立即停声：递增代际让音频任务自行退出，再清空解码队列，
+// 否则队列里已入队的包还会继续响一两秒。
+void StopDuetAudio() {
+  s_audio_generation += 1;
+  Application::GetInstance().GetAudioService().ResetDecoder();
+}
+
+// 整段音轨播放任务。栈 8192 为初值，需用 uxTaskGetStackHighWaterMark 实测。
 void DuetAudioTask(void* arg) {
+  const uint32_t gen = s_audio_generation;
   void* data = nullptr;
   size_t size = 0;
   if (!Assets::GetInstance().GetAssetData("duet_full.ogg", data, size)) {
     ESP_LOGE(TAG, "assets 中找不到 duet_full.ogg");
     show::DuetPlayer::Instance().NotifyAudioStarted(DuetNowMs());
-  } else {
-    show::DuetPlayer::Instance().NotifyAudioStarted(DuetNowMs());
-    Application::GetInstance().GetAudioService().PlaySound(
-        std::string_view(static_cast<const char*>(data), size));
-    ESP_LOGI(TAG, "音轨播放结束");
+    vTaskDelete(nullptr);
+    return;
   }
+  show::DuetPlayer::Instance().NotifyAudioStarted(DuetNowMs());
+  StreamOggInterruptibly(static_cast<const uint8_t*>(data), size, gen);
+  ESP_LOGI(TAG, "音轨任务结束");
   vTaskDelete(nullptr);
 }
 
@@ -116,7 +240,9 @@ void InitializeDuetShow() {
       },
       [](uint8_t audio_index) {
         (void)audio_index;
-        xTaskCreate(DuetAudioTask, "duet_audio", 6144, nullptr, 3, nullptr);
+        // 从头播放：先让上一段退出并清空队列，再重新起一个任务
+        StopDuetAudio();
+        xTaskCreate(DuetAudioTask, "duet_audio", 8192, nullptr, 3, nullptr);
       });
 
   // 栈 6144：cJSON 解析与日志格式化都在这个任务里完成，需实测收敛
@@ -153,6 +279,8 @@ private:
         } else {
             ESP_LOGI(TAG, "切换到 AI 模式");
             show::DuetPlayer::Instance().RequestStop();
+            // 立即停声并清掉已入队的包，否则还会响一两秒
+            StopDuetAudio();
             // 退出演出后归中位，免得停在跪姿或趴姿上
             EDARobotDogExecuteShowGait(static_cast<int>(show::GaitId::kHome),
                                       1000);
