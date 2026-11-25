@@ -3,185 +3,185 @@
   "calib_offset_ms": 0,
   "cues": [
     {
-      "t": 1175,
+      "t": 2424,
       "type": "gait",
       "id": "home",
       "param": 1000
     },
     {
-      "t": 1175,
+      "t": 2424,
       "type": "emote",
       "id": "happy"
     },
     {
-      "t": 14400,
+      "t": 14354,
       "type": "emote",
       "id": "confused"
     },
     {
-      "t": 27850,
+      "t": 38312,
       "type": "emote",
       "id": "happy"
     },
     {
-      "t": 52660,
+      "t": 83314,
       "type": "gait",
       "id": "walk_forward",
       "param": 1200
     },
     {
-      "t": 61620,
+      "t": 89182,
       "type": "emote",
       "id": "confused"
     },
     {
-      "t": 97000,
+      "t": 144052,
       "type": "gait",
       "id": "shake",
       "param": 1200
     },
     {
-      "t": 97000,
+      "t": 144052,
       "type": "emote",
       "id": "angry"
     },
     {
-      "t": 187360,
+      "t": 252683,
       "type": "gait",
       "id": "shake",
       "param": 1200
     },
     {
-      "t": 208460,
+      "t": 283797,
       "type": "emote",
       "id": "confused"
     },
     {
-      "t": 219060,
+      "t": 295648,
       "type": "gait",
       "id": "shake",
       "param": 1200
     },
     {
-      "t": 226915,
+      "t": 295648,
       "type": "emote",
       "id": "confused"
     },
     {
-      "t": 244315,
+      "t": 324717,
       "type": "gait",
       "id": "shake",
       "param": 1000
     },
     {
-      "t": 244315,
+      "t": 324717,
       "type": "emote",
       "id": "confused"
     },
     {
-      "t": 262365,
+      "t": 342016,
       "type": "gait",
       "id": "shake",
       "param": 1000
     },
     {
-      "t": 320105,
+      "t": 412087,
       "type": "gait",
       "id": "lift_right_front",
       "param": 1000
     },
     {
-      "t": 320105,
+      "t": 412087,
       "type": "emote",
       "id": "surprised"
     },
     {
-      "t": 331355,
+      "t": 422032,
       "type": "gait",
       "id": "shake",
       "param": 1000
     },
     {
-      "t": 351930,
+      "t": 452061,
       "type": "gait",
       "id": "shake",
       "param": 1000
     },
     {
-      "t": 393200,
+      "t": 490952,
       "type": "gait",
       "id": "shake",
       "param": 1200
     },
     {
-      "t": 393200,
+      "t": 490952,
       "type": "emote",
       "id": "angry"
     },
     {
-      "t": 401100,
+      "t": 499562,
       "type": "gait",
       "id": "stand",
       "param": 1500
     },
     {
-      "t": 401100,
+      "t": 499562,
       "type": "emote",
       "id": "confident"
     },
     {
-      "t": 433400,
+      "t": 510800,
       "type": "gait",
       "id": "shake",
       "param": 1000
     },
     {
-      "t": 473645,
+      "t": 559415,
       "type": "gait",
       "id": "lift_right_front",
       "param": 1000
     },
     {
-      "t": 473645,
+      "t": 559415,
       "type": "emote",
       "id": "happy"
     },
     {
-      "t": 484765,
+      "t": 573933,
       "type": "emote",
       "id": "confused"
     },
     {
-      "t": 502390,
+      "t": 582712,
       "type": "gait",
       "id": "shake",
       "param": 1200
     },
     {
-      "t": 502390,
+      "t": 582712,
       "type": "emote",
       "id": "sad"
     },
     {
-      "t": 544260,
+      "t": 641782,
       "type": "gait",
       "id": "shake",
       "param": 1000
     },
     {
-      "t": 549580,
+      "t": 652542,
       "type": "gait",
       "id": "walk_backward",
       "param": 1200
     },
     {
-      "t": 561230,
+      "t": 673060,
       "type": "gait",
       "id": "lie_down",
       "param": 1500
     },
     {
-      "t": 561230,
+      "t": 673060,
       "type": "emote",
       "id": "sad"
     }

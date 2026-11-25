@@ -8,7 +8,7 @@
       "id": 0
     },
     {
-      "t": 0,
+      "t": 99,
       "type": "gait",
       "id": "stand",
       "param": 1500
@@ -19,138 +19,138 @@
       "id": "happy"
     },
     {
-      "t": 13450,
+      "t": 11930,
       "type": "emote",
       "id": "confused"
     },
     {
-      "t": 40425,
+      "t": 64935,
       "type": "gait",
       "id": "lift_right_front",
       "param": 1200
     },
     {
-      "t": 65200,
+      "t": 93092,
       "type": "gait",
       "id": "home",
       "param": 1000
     },
     {
-      "t": 81120,
+      "t": 123998,
       "type": "emote",
       "id": "neutral"
     },
     {
-      "t": 89000,
+      "t": 133602,
       "type": "gait",
       "id": "shake",
       "param": 1200
     },
     {
-      "t": 89000,
+      "t": 133602,
       "type": "emote",
       "id": "confident"
     },
     {
-      "t": 117060,
+      "t": 173414,
       "type": "gait",
       "id": "lift_right_front",
       "param": 1200
     },
     {
-      "t": 117060,
+      "t": 173414,
       "type": "emote",
       "id": "confident"
     },
     {
-      "t": 129000,
+      "t": 179873,
       "type": "gait",
       "id": "shake",
       "param": 1000
     },
     {
-      "t": 182740,
+      "t": 243021,
       "type": "gait",
       "id": "sit",
       "param": 1500
     },
     {
-      "t": 197265,
+      "t": 265724,
       "type": "gait",
       "id": "lift_right_front",
       "param": 1200
     },
     {
-      "t": 197265,
+      "t": 265724,
       "type": "emote",
       "id": "confident"
     },
     {
-      "t": 202365,
+      "t": 272506,
       "type": "gait",
       "id": "shake",
       "param": 1000
     },
     {
-      "t": 238030,
+      "t": 315348,
       "type": "gait",
       "id": "lift_right_front",
       "param": 1200
     },
     {
-      "t": 271330,
+      "t": 353136,
       "type": "emote",
       "id": "confident"
     },
     {
-      "t": 304500,
+      "t": 394044,
       "type": "gait",
       "id": "shake",
       "param": 1000
     },
     {
-      "t": 357520,
+      "t": 462010,
       "type": "gait",
       "id": "stand",
       "param": 1500
     },
     {
-      "t": 402620,
+      "t": 499562,
       "type": "gait",
       "id": "shake",
       "param": 1000
     },
     {
-      "t": 448390,
+      "t": 532978,
       "type": "gait",
       "id": "lift_right_front",
       "param": 1200
     },
     {
-      "t": 448390,
+      "t": 532978,
       "type": "emote",
       "id": "confident"
     },
     {
-      "t": 466190,
+      "t": 546511,
       "type": "gait",
       "id": "lift_right_front",
       "param": 1200
     },
     {
-      "t": 516485,
+      "t": 590248,
       "type": "gait",
       "id": "home",
       "param": 1000
     },
     {
-      "t": 525110,
+      "t": 607072,
       "type": "gait",
       "id": "shake",
       "param": 1000
     },
     {
-      "t": 552705,
+      "t": 659506,
       "type": "gait",
       "id": "kneel",
       "param": 1500
