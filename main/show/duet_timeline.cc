@@ -45,11 +45,12 @@ struct EmoteNameEntry {
   EmoteId id;
 };
 
+// 表情名必须与 font_awesome.c 的符号表一致
 constexpr EmoteNameEntry kEmoteNames[] = {
     {"neutral", EmoteId::kNeutral}, {"happy", EmoteId::kHappy},
     {"sad", EmoteId::kSad},         {"angry", EmoteId::kAngry},
     {"surprised", EmoteId::kSurprised}, {"confused", EmoteId::kConfused},
-    {"sleepy", EmoteId::kSleepy},   {"proud", EmoteId::kProud},
+    {"sleepy", EmoteId::kSleepy},   {"confident", EmoteId::kConfident},
 };
 
 bool LookupGait(const char* name, GaitId* out) {

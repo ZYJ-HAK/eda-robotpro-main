@@ -481,6 +481,11 @@ elseif(CONFIG_BOARD_TYPE_EDA_ROBOT_PRO)
     set(BOARD_TYPE "eda-robot-pro")
     set(BUILTIN_TEXT_FONT font_puhui_16_4)
     set(BUILTIN_ICON_FONT font_awesome_16_4)
+    # 双机演出资源（时间轴 json + 整段音轨）打进 assets 分区，
+    # 不放固件，因为 app 分区剩余不足。
+    if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/assets/show")
+        set(DEFAULT_ASSETS_EXTRA_FILES "${CMAKE_CURRENT_SOURCE_DIR}/assets/show")
+    endif()
 elseif(CONFIG_BOARD_TYPE_HAIRONG_ROBOT_MINI)
     set(BOARD_TYPE "hairong-robot-mini")
     set(BOARD_NAME "HaiRong Robot Mini")

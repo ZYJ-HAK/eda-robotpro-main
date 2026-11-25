@@ -38,7 +38,8 @@ enum class GaitId : uint8_t {
   kSleep = 15,
 };
 
-// OLED 表情编号。具体图案由各台的 emote 资源决定，此处只做索引。
+// OLED 表情编号。名字必须与 font_awesome.c 中的符号表完全一致，
+// 否则 OledDisplay::SetEmotion 会退回中性脸。
 enum class EmoteId : uint8_t {
   kNeutral = 0,
   kHappy = 1,
@@ -47,7 +48,7 @@ enum class EmoteId : uint8_t {
   kSurprised = 4,
   kConfused = 5,
   kSleepy = 6,
-  kProud = 7,
+  kConfident = 7,
 };
 
 struct Cue {

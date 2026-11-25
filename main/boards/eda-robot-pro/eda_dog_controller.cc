@@ -14,6 +14,7 @@
 #include "mcp_server.h"
 #include "sdkconfig.h"
 #include "settings.h"
+#include "show/duet_cue.h"
 
 #define TAG "EDARobotDogController"
 
@@ -45,7 +46,8 @@ private:
     ACTION_LIFT_RIGHT_REAR = 10,
     ACTION_HOME = 11,
     ACTION_LIE_DOWN = 12,
-    ACTION_KNEEL = 13
+    ACTION_KNEEL = 13,
+    ACTION_SLEEP = 14
   };
 
   static void ActionTask(void *arg) {
@@ -99,13 +101,17 @@ private:
         case ACTION_KNEEL:
           controller->dog_.Kneel(params.speed);
           break;
+        case ACTION_SLEEP:
+          controller->dog_.Sleep();
+          break;
         }
 
         // 趴下、跪下、坐下都要停在目标姿态，不能自动回中位，否则等于没做
         if (params.action_type != ACTION_HOME &&
             params.action_type != ACTION_SIT &&
             params.action_type != ACTION_LIE_DOWN &&
-            params.action_type != ACTION_KNEEL) {
+            params.action_type != ACTION_KNEEL &&
+            params.action_type != ACTION_SLEEP) {
           controller->dog_.Home();
         }
         controller->is_action_in_progress_ = false;
@@ -131,6 +137,18 @@ private:
     StartActionTaskIfNeeded();
   }
 
+  // 演出层专用入口：非阻塞入队。宁可丢一个动作，也不能让调度卡在队列上。
+  bool TryQueueAction(int action_type, int steps, int speed, int direction,
+                      int height) {
+    DogActionParams params = {action_type, steps, speed, direction, height};
+    if (xQueueSend(action_queue_, &params, 0) != pdTRUE) {
+      ESP_LOGW(TAG, "动作队列已满，丢弃动作 %d", action_type);
+      return false;
+    }
+    StartActionTaskIfNeeded();
+    return true;
+  }
+
   void LoadTrimsFromNVS() {
     Settings settings("dog_trims", false);
 
@@ -148,6 +166,46 @@ private:
   }
 
 public:
+  // 演出层入口：按 GaitId 派发动作，非阻塞。返回是否成功入队。
+  bool ExecuteShowGait(int gait_id, uint16_t duration_ms) {
+    const int speed = static_cast<int>(show::ClampActionMs(duration_ms));
+    switch (static_cast<show::GaitId>(gait_id)) {
+      case show::GaitId::kHome:
+        return TryQueueAction(ACTION_HOME, 1, speed, 0, 0);
+      case show::GaitId::kWalkForward:
+        return TryQueueAction(ACTION_WALK, 2, speed, FORWARD, 0);
+      case show::GaitId::kWalkBackward:
+        return TryQueueAction(ACTION_WALK, 2, speed, BACKWARD, 0);
+      case show::GaitId::kTurnLeft:
+        return TryQueueAction(ACTION_TURN, 2, speed, LEFT, 0);
+      case show::GaitId::kTurnRight:
+        return TryQueueAction(ACTION_TURN, 2, speed, RIGHT, 0);
+      case show::GaitId::kSit:
+        return TryQueueAction(ACTION_SIT, 1, speed, 0, 0);
+      case show::GaitId::kStand:
+        return TryQueueAction(ACTION_STAND, 1, speed, 0, 0);
+      case show::GaitId::kStretch:
+        return TryQueueAction(ACTION_STRETCH, 1, speed, 0, 0);
+      case show::GaitId::kShake:
+        return TryQueueAction(ACTION_SHAKE, 1, speed, 0, 0);
+      case show::GaitId::kLieDown:
+        return TryQueueAction(ACTION_LIE_DOWN, 1, speed, 0, 0);
+      case show::GaitId::kKneel:
+        return TryQueueAction(ACTION_KNEEL, 1, speed, 0, 0);
+      case show::GaitId::kLiftLeftFront:
+        return TryQueueAction(ACTION_LIFT_LEFT_FRONT, 1, speed, 0, 45);
+      case show::GaitId::kLiftLeftRear:
+        return TryQueueAction(ACTION_LIFT_LEFT_REAR, 1, speed, 0, 45);
+      case show::GaitId::kLiftRightFront:
+        return TryQueueAction(ACTION_LIFT_RIGHT_FRONT, 1, speed, 0, 45);
+      case show::GaitId::kLiftRightRear:
+        return TryQueueAction(ACTION_LIFT_RIGHT_REAR, 1, speed, 0, 45);
+      case show::GaitId::kSleep:
+        return TryQueueAction(ACTION_SLEEP, 1, speed, 0, 0);
+    }
+    return false;
+  }
+
   EDARobotDogController() {
     dog_.Init(LEFT_FRONT_LEG_PIN, LEFT_REAR_LEG_PIN, RIGHT_FRONT_LEG_PIN,
               RIGHT_REAR_LEG_PIN);
@@ -431,4 +489,12 @@ void InitializeEDARobotDogController() {
     g_dog_controller = new EDARobotDogController();
     ESP_LOGI(TAG, "EDA机器狗控制器已初始化并注册MCP工具");
   }
+}
+
+// 演出层调用入口。控制器未初始化或动作未知时返回 false。
+bool EDARobotDogExecuteShowGait(int gait_id, uint16_t duration_ms) {
+  if (g_dog_controller == nullptr) {
+    return false;
+  }
+  return g_dog_controller->ExecuteShowGait(gait_id, duration_ms);
 }

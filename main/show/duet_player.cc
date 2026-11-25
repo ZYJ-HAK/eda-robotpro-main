@@ -49,8 +49,13 @@ esp_err_t DuetPlayer::Start(uint32_t now_ms) {
   start_call_ms_ = now_ms;
 
   if (HasAudioCue()) {
-    // 有音频的机器等"真正出声"那一刻再对齐，避免解码缓冲造成整体偏移
+    // 有音频的机器等"真正出声"那一刻再对齐，避免解码缓冲造成整体偏移。
     state_ = State::kWaitingAudio;
+    // 先把首条 say 放行，否则等待期间 Tick 不派发任何指令，音频永远起不来。
+    if (timeline_.cues()[0].type == CueType::kSay) {
+      Dispatch(timeline_.cues()[0]);
+      cursor_ = 1;
+    }
     ESP_LOGI(kTag, "等待音频链路就绪后起跑");
   } else {
     // 哑巴捧哏没有音频，直接以本次调用为时间零点
@@ -69,7 +74,7 @@ void DuetPlayer::NotifyAudioStarted(uint32_t now_ms) {
 
 void DuetPlayer::Begin(uint32_t now_ms) {
   origin_ms_ = now_ms;
-  cursor_ = 0;
+  // 不重置 cursor_：Start 可能已放行过 t=0 的指令，重置会导致重复派发。
   state_ = State::kRunning;
   ESP_LOGI(kTag, "演出开始，共 %u 条 cue",
            static_cast<unsigned>(timeline_.count()));

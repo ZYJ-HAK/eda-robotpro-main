@@ -6,6 +6,15 @@
 #include "button.h"
 #include "config.h"
 #include "mcp_server.h"
+#include "show/duet_player.h"
+
+#include <esp_timer.h>
+#include <esp_err.h>
+#include <freertos/FreeRTOS.h>
+#include <freertos/task.h>
+#include <string_view>
+
+#include "assets.h"
 
 #include <wifi_station.h>
 #include <esp_log.h>
@@ -16,6 +25,104 @@
 #define TAG "EDARobotPro"
 
 extern void InitializeEDARobotDogController();
+extern bool EDARobotDogExecuteShowGait(int gait_id, uint16_t duration_ms);
+
+// --- 双机演出：板级装配 -----------------------------------------------------
+// 演出层只做时间推进，所有硬件动作由这里的回调落地。
+
+namespace {
+
+// 上电到开演的等待时间，给两台机器留出同时上电的窗口。
+// 该值是现场经验值，需按实际开演表现调整。
+constexpr uint32_t kDuetStartDelayMs = 5000;
+
+uint32_t DuetNowMs() {
+  return static_cast<uint32_t>(esp_timer_get_time() / 1000);
+}
+
+// 整段音轨一次性交给音频服务。PlaySound 会阻塞到入队完成，
+// 必须跑在独立任务里，否则会把主循环卡住整整一段台词。
+// 栈 6144 为初值，需用 uxTaskGetStackHighWaterMark 实测后收敛。
+void DuetAudioTask(void* arg) {
+  void* data = nullptr;
+  size_t size = 0;
+  if (!Assets::GetInstance().GetAssetData("duet_full.ogg", data, size)) {
+    ESP_LOGE(TAG, "assets 中找不到 duet_full.ogg");
+    show::DuetPlayer::Instance().NotifyAudioStarted(DuetNowMs());
+  } else {
+    show::DuetPlayer::Instance().NotifyAudioStarted(DuetNowMs());
+    Application::GetInstance().GetAudioService().PlaySound(
+        std::string_view(static_cast<const char*>(data), size));
+    ESP_LOGI(TAG, "音轨播放结束");
+  }
+  vTaskDelete(nullptr);
+}
+
+// 演出时间轴心跳，20 ms 一次。只做时间判断与回调派发，不碰硬件。
+// 栈 3072 与现有 dog_action 任务同量级，仍需实测确认。
+void DuetTickTask(void* arg) {
+  vTaskDelay(pdMS_TO_TICKS(kDuetStartDelayMs));
+  show::DuetPlayer::Instance().Start(DuetNowMs());
+  while (true) {
+    show::DuetPlayer::Instance().Tick(DuetNowMs());
+    vTaskDelay(pdMS_TO_TICKS(20));
+  }
+}
+
+const char* DuetEmoteName(show::EmoteId id) {
+  switch (id) {
+    case show::EmoteId::kHappy:
+      return "happy";
+    case show::EmoteId::kSad:
+      return "sad";
+    case show::EmoteId::kAngry:
+      return "angry";
+    case show::EmoteId::kSurprised:
+      return "surprised";
+    case show::EmoteId::kConfused:
+      return "confused";
+    case show::EmoteId::kSleepy:
+      return "sleepy";
+    case show::EmoteId::kConfident:
+      return "confident";
+    default:
+      return "neutral";
+  }
+}
+
+}  // namespace
+
+// 甲狗烧 a 包（含音轨），乙狗烧 b 包（只有动作），固件完全相同。
+void InitializeDuetShow() {
+  show::DuetPlayer& player = show::DuetPlayer::Instance();
+  player.SetHandlers(
+      [](show::GaitId id, uint16_t duration_ms) {
+        EDARobotDogExecuteShowGait(static_cast<int>(id), duration_ms);
+      },
+      [](show::EmoteId id) {
+        Display* display = Board::GetInstance().GetDisplay();
+        if (display != nullptr) {
+          display->SetEmotion(DuetEmoteName(id));
+        }
+      },
+      [](uint8_t audio_index) {
+        (void)audio_index;
+        xTaskCreate(DuetAudioTask, "duet_audio", 6144, nullptr, 3, nullptr);
+      });
+
+  esp_err_t err = player.Load("show_duet_a.json");
+  if (err != ESP_OK) {
+    err = player.Load("show_duet_b.json");
+  }
+  if (err != ESP_OK) {
+    ESP_LOGI(TAG, "未找到演出时间轴，本次不演出");
+    return;
+  }
+
+  xTaskCreate(DuetTickTask, "duet_tick", 3072, nullptr, 5, nullptr);
+  ESP_LOGI(TAG, "演出层已装配，%u ms 后开演",
+           static_cast<unsigned>(kDuetStartDelayMs));
+}
 
 class EDARobotPro : public WifiBoard {
 private:
@@ -122,6 +229,7 @@ public:
         InitializeSsd1306Display();
         InitializeEDARobotDogController();
         InitializeButtons();
+        InitializeDuetShow();
     }
 
 
