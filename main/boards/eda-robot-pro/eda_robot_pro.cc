@@ -32,9 +32,8 @@ extern bool EDARobotDogExecuteShowGait(int gait_id, uint16_t duration_ms);
 
 namespace {
 
-// 上电到开演的等待时间，给两台机器留出同时上电的窗口。
-// 该值是现场经验值，需按实际开演表现调整。
-constexpr uint32_t kDuetStartDelayMs = 5000;
+// 上电到开演的等待时间已取消，改为 key2 短按触发。
+// 原因：上电自动演戏会在烧录验证阶段就驱动舵机，既干扰调试也可能掉电。
 
 uint32_t DuetNowMs() {
   return static_cast<uint32_t>(esp_timer_get_time() / 1000);
@@ -61,8 +60,6 @@ void DuetAudioTask(void* arg) {
 // 演出时间轴心跳，20 ms 一次。只做时间判断与回调派发，不碰硬件。
 // 栈 3072 与现有 dog_action 任务同量级，仍需实测确认。
 void DuetTickTask(void* arg) {
-  vTaskDelay(pdMS_TO_TICKS(kDuetStartDelayMs));
-  show::DuetPlayer::Instance().Start(DuetNowMs());
   while (true) {
     show::DuetPlayer::Instance().Tick(DuetNowMs());
     vTaskDelay(pdMS_TO_TICKS(20));
@@ -120,8 +117,15 @@ void InitializeDuetShow() {
   }
 
   xTaskCreate(DuetTickTask, "duet_tick", 3072, nullptr, 5, nullptr);
-  ESP_LOGI(TAG, "演出层已装配，%u ms 后开演",
-           static_cast<unsigned>(kDuetStartDelayMs));
+  ESP_LOGI(TAG, "演出层已装配，按 key2 短按开演");
+}
+
+// 由 key2 短按触发开演。两台各按一次，误差取决于按压时刻。
+void StartDuetShow() {
+  esp_err_t err = show::DuetPlayer::Instance().Start(DuetNowMs());
+  if (err != ESP_OK) {
+    ESP_LOGW(TAG, "演出未启动: %s", esp_err_to_name(err));
+  }
 }
 
 class EDARobotPro : public WifiBoard {
@@ -216,6 +220,12 @@ void InitializeButtons() {
         key2_button_.OnLongPress([this]() {
             ESP_LOGW(TAG, "key2 长按 3 秒，进入配网模式");
             ResetWifiConfiguration();
+        });
+
+        // 短按 key2：启动双机演出
+        key2_button_.OnClick([this]() {
+            ESP_LOGI(TAG, "key2 短按，启动演出");
+            StartDuetShow();
         });
 
     }
