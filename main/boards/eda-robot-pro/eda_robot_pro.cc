@@ -137,6 +137,26 @@ private:
     Button boot_button_;
     Button touch_button_;
     Button key2_button_;
+    // false = AI 模式（默认），true = 相声模式
+    bool show_mode_ = false;
+
+    // 切换 AI 模式 / 相声模式。相声模式下屏幕只显示放大的表情。
+    void ToggleShowMode() {
+        show_mode_ = !show_mode_;
+        if (display_ != nullptr) {
+            display_->SetShowMode(show_mode_);
+        }
+        if (show_mode_) {
+            ESP_LOGI(TAG, "切换到相声模式");
+            StartDuetShow();
+        } else {
+            ESP_LOGI(TAG, "切换到 AI 模式");
+            show::DuetPlayer::Instance().Stop();
+            // 退出演出后归中位，免得停在跪姿或趴姿上
+            EDARobotDogExecuteShowGait(static_cast<int>(show::GaitId::kHome),
+                                      1000);
+        }
+    }
     void InitializeDisplayI2c() {
         i2c_master_bus_config_t bus_config = {
             .i2c_port = (i2c_port_t)0,
@@ -222,11 +242,8 @@ void InitializeButtons() {
             ResetWifiConfiguration();
         });
 
-        // 短按 key2：启动双机演出
-        key2_button_.OnClick([this]() {
-            ESP_LOGI(TAG, "key2 短按，启动演出");
-            StartDuetShow();
-        });
+        // 短按 key2：AI 模式 / 相声模式 切换
+        key2_button_.OnClick([this]() { ToggleShowMode(); });
 
     }
 

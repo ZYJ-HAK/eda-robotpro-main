@@ -350,6 +350,34 @@ void OledDisplay::SetEmotion(const char* emotion) {
     }
 }
 
+// 演出模式：整屏只留一个放大的表情，不显示任何文字。
+// 表情字体最大只有 30 px，靠 transform 放大 2 倍到约 60 px 占满 64 px 高度。
+// 若真机上出现花屏或错位，把 512 改回 256 即退回原始大小。
+void OledDisplay::SetShowMode(bool on) {
+    DisplayLockGuard lock(this);
+    if (emotion_label_ == nullptr || status_bar_ == nullptr) {
+        return;
+    }
+    if (on) {
+        lv_obj_add_flag(status_bar_, LV_OBJ_FLAG_HIDDEN);
+        if (content_right_ != nullptr) {
+            lv_obj_add_flag(content_right_, LV_OBJ_FLAG_HIDDEN);
+        }
+        lv_obj_set_size(content_left_, width_, height_);
+        lv_obj_set_style_pad_top(emotion_label_, 0, 0);
+        lv_obj_set_style_transform_pivot_x(emotion_label_, lv_pct(50), 0);
+        lv_obj_set_style_transform_pivot_y(emotion_label_, lv_pct(50), 0);
+        lv_obj_set_style_transform_scale(emotion_label_, 512, 0);
+        lv_obj_center(emotion_label_);
+    } else {
+        lv_obj_remove_flag(status_bar_, LV_OBJ_FLAG_HIDDEN);
+        lv_obj_set_size(content_left_, 32, LV_SIZE_CONTENT);
+        lv_obj_set_style_pad_top(emotion_label_, 8, 0);
+        lv_obj_set_style_transform_scale(emotion_label_, 256, 0);
+        lv_obj_center(emotion_label_);
+    }
+}
+
 void OledDisplay::SetTheme(Theme* theme) {
     DisplayLockGuard lock(this);
 

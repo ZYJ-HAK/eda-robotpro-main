@@ -39,6 +39,8 @@ public:
     virtual Theme* GetTheme() { return current_theme_; }
     virtual void UpdateStatusBar(bool update_all = false);
     virtual void SetPowerSaveMode(bool on);
+    // 演出模式：只显示放大的表情，不显示任何文字。默认不改变任何行为。
+    virtual void SetShowMode(bool on) { (void)on; }
 
     inline int width() const { return width_; }
     inline int height() const { return height_; }
