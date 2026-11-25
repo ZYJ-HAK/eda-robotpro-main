@@ -37,6 +37,10 @@ bool DuetPlayer::HasAudioCue() const {
   return false;
 }
 
+void DuetPlayer::RequestStart() { start_requested_ = true; }
+
+void DuetPlayer::RequestStop() { stop_requested_ = true; }
+
 esp_err_t DuetPlayer::Start(uint32_t now_ms) {
   if (timeline_.count() == 0) {
     ESP_LOGW(kTag, "时间轴为空，拒绝起跑");
@@ -89,6 +93,18 @@ void DuetPlayer::Stop() {
 }
 
 void DuetPlayer::Tick(uint32_t now_ms) {
+  // 先把外部请求消化掉，保证状态变更只发生在当前任务里
+  if (start_requested_) {
+    start_requested_ = false;
+    Start(now_ms);
+  }
+  if (stop_requested_) {
+    stop_requested_ = false;
+    if (state_ != State::kIdle) {
+      Stop();
+    }
+  }
+
   if (state_ == State::kWaitingAudio) {
     if (now_ms - start_call_ms_ >= kAudioStartTimeoutMs) {
       ESP_LOGW(kTag, "音频起播超时，按下令时刻起跑");

@@ -43,6 +43,11 @@ class DuetPlayer {
   // 音频链路真正开始播放时调用，用于把时间零点对齐到"出声"而非"下令"。
   void NotifyAudioStarted(uint32_t now_ms);
 
+  // 由按键等外部任务调用。真正执行发生在 Tick 所在任务里，
+  // 避免两个任务同时改写游标与状态。
+  void RequestStart();
+  void RequestStop();
+
   // 由主循环周期调用，建议周期不超过 20 ms。非阻塞。
   void Tick(uint32_t now_ms);
 
@@ -74,6 +79,11 @@ class DuetPlayer {
   uint32_t start_call_ms_ = 0;   // Start 被调用的时刻，用于超时判断
   size_t cursor_ = 0;            // 下一条待派发的 cue 下标
   uint32_t last_gait_end_ms_ = 0;  // 上一个动作预计结束时刻
+
+  // 跨任务请求标志。单写单读，bool 赋值本身是原子的，
+  // 真正的状态变更统一在 Tick 里做。
+  volatile bool start_requested_ = false;
+  volatile bool stop_requested_ = false;
 };
 
 }  // namespace show

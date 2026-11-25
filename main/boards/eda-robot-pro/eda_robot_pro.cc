@@ -57,11 +57,23 @@ void DuetAudioTask(void* arg) {
   vTaskDelete(nullptr);
 }
 
-// 演出时间轴心跳，20 ms 一次。只做时间判断与回调派发，不碰硬件。
-// 栈 3072 与现有 dog_action 任务同量级，仍需实测确认。
-void DuetTickTask(void* arg) {
+// 演出初始化 + 心跳。
+// 必须放在独立任务里：板级构造函数跑在 app_main 任务上，默认栈只有
+// 数 KB，在其中解析 2.6 KB 的 JSON 会把栈撑爆并导致重启循环。
+void DuetTask(void* arg) {
+  show::DuetPlayer& player = show::DuetPlayer::Instance();
+  esp_err_t err = player.Load("show_duet_a.json");
+  if (err != ESP_OK) {
+    err = player.Load("show_duet_b.json");
+  }
+  if (err != ESP_OK) {
+    ESP_LOGI(TAG, "未找到演出时间轴，本次不演出");
+    vTaskDelete(nullptr);
+    return;
+  }
+  ESP_LOGI(TAG, "演出层就绪，按 key2 短按开演");
   while (true) {
-    show::DuetPlayer::Instance().Tick(DuetNowMs());
+    player.Tick(DuetNowMs());
     vTaskDelay(pdMS_TO_TICKS(20));
   }
 }
@@ -107,25 +119,14 @@ void InitializeDuetShow() {
         xTaskCreate(DuetAudioTask, "duet_audio", 6144, nullptr, 3, nullptr);
       });
 
-  esp_err_t err = player.Load("show_duet_a.json");
-  if (err != ESP_OK) {
-    err = player.Load("show_duet_b.json");
-  }
-  if (err != ESP_OK) {
-    ESP_LOGI(TAG, "未找到演出时间轴，本次不演出");
-    return;
-  }
-
-  xTaskCreate(DuetTickTask, "duet_tick", 3072, nullptr, 5, nullptr);
-  ESP_LOGI(TAG, "演出层已装配，按 key2 短按开演");
+  // 栈 6144：cJSON 解析与日志格式化都在这个任务里完成，需实测收敛
+  xTaskCreate(DuetTask, "duet_show", 6144, nullptr, 5, nullptr);
 }
 
 // 由 key2 短按触发开演。两台各按一次，误差取决于按压时刻。
+// 只置请求标志，真正启动在演出任务里执行，避免跨任务改写状态。
 void StartDuetShow() {
-  esp_err_t err = show::DuetPlayer::Instance().Start(DuetNowMs());
-  if (err != ESP_OK) {
-    ESP_LOGW(TAG, "演出未启动: %s", esp_err_to_name(err));
-  }
+  show::DuetPlayer::Instance().RequestStart();
 }
 
 class EDARobotPro : public WifiBoard {
@@ -151,7 +152,7 @@ private:
             StartDuetShow();
         } else {
             ESP_LOGI(TAG, "切换到 AI 模式");
-            show::DuetPlayer::Instance().Stop();
+            show::DuetPlayer::Instance().RequestStop();
             // 退出演出后归中位，免得停在跪姿或趴姿上
             EDARobotDogExecuteShowGait(static_cast<int>(show::GaitId::kHome),
                                       1000);
