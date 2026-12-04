@@ -17,3 +17,10 @@ main/mmap_generate_emoji.h
 *.bin
 mmap_generate_*.h
 .clangd
+
+# 构建产物 / 本地日志 / 配置备份（2026-12-04 清理后新增，防止再次误提交）
+build*/
+*.log
+build_log*.txt
+sdkconfig.bak*
+.tmp_eda_compare/
