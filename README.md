@@ -1,168 +1,404 @@
-# An MCP-based Chatbot
+# EDA Robot Pro 四足机器狗
 
-（中文 | [English](README_en.md) | [日本語](README_ja.md)）
+**基于嘉立创开源工程 EDA-RobotPro 的 AI 语音四足机器狗复刻工程。硬件按官方板原样复刻、零改动；软件以 xiaozhi-esp32 为基线，新增板级 BSP、四足步态、MCP 动作工具与三种工作模式。**
 
-## 介绍
+<p align="center">
+  <img src="docs/images/robot-hero.jpg" alt="EDA Robot Pro 整机" width="640">
+</p>
+<p align="center"><sub>整机实拍：四自由度舵机、3D 打印底盘与脚、SSD1306 表情屏（图示为待机表情）</sub></p>
 
-👉 [人类：给 AI 装摄像头 vs AI：当场发现主人三天没洗头【bilibili】](https://www.bilibili.com/video/BV1bpjgzKEhd/)
 
-👉 [手工打造你的 AI 女友，新手入门教程【bilibili】](https://www.bilibili.com/video/BV1XnmFYLEJN/)
+| 项 | 内容 |
+|---|---|
+| 文档版本 | README v1.2 |
+| 编制日期 | 2026-12-05 |
+| 对应源码 | 远端 `main` / `1`，HEAD `f99a884` |
+| 状态 | 固件已编译、烧录并实机验证；网页遥控可运行但尚不成熟 |
 
-小智 AI 聊天机器人作为一个语音交互入口，利用 Qwen / DeepSeek 等大模型的 AI 能力，通过 MCP 协议实现多端控制。
+---
 
-<img src="docs/mcp-based-graph.jpg" alt="通过MCP控制万物" width="320">
+## 一、这是什么
 
-### 版本说明
+单颗 ESP32-S3 同时承担语音采集与播放、显示、四足控制与网络通信。语音链路沿用 xiaozhi-esp32 的云端 ASR + LLM + TTS，动作经设备端 MCP 工具调用下降至步态层执行。
 
-当前 v2 版本与 v1 版本分区表不兼容，所以无法从 v1 版本通过 OTA 升级到 v2 版本。分区表说明参见 [partitions/v2/README.md](partitions/v2/README.md)。
+**已实现能力**
 
-使用 v1 版本的所有硬件，可以通过手动烧录固件来升级到 v2 版本。
+- 离线语音唤醒（ESP-SR）、语音对话、自定义唤醒词
+- 四足动作：前进 / 后退、转向、连续行走、坐 / 站、抬腿、伸展 / 抖身
+- OLED 表情与状态显示、电量读取
+- 三种工作模式热切换：AI 聊天 / WiFi 网页遥控 / 蓝牙音箱
+- 网页遥控（同局域网 HTTP + 令牌鉴权）
+- BLE 音频接收（自定义 GATT 通道）
 
-v1 的稳定版本为 1.9.2，可以通过 `git checkout v1` 来切换到 v1 版本，该分支会持续维护到 2026 年 2 月。
+**与上游的关系**
 
-### 已实现功能
+本仓库以 [78/xiaozhi-esp32](https://github.com/78/xiaozhi-esp32)（v2.5.2）为基线，自研部分集中在板级目录 `main/boards/eda-robot-pro/` 与板型注册，未改动 xiaozhi 核心文件。上游代码仅有一处功能性补丁，见第十四节技术债第 2 条。
 
-- Wi-Fi / ML307 Cat.1 4G
-- 离线语音唤醒 [ESP-SR](https://github.com/espressif/esp-sr)
-- 支持两种通信协议（[Websocket](docs/websocket.md) 或 MQTT+UDP）
-- 采用 OPUS 音频编解码
-- 基于流式 ASR + LLM + TTS 架构的语音交互
-- 声纹识别，识别当前说话人的身份 [3D Speaker](https://github.com/modelscope/3D-Speaker)
-- OLED / LCD 显示屏，支持表情显示
-- 电量显示与电源管理
-- 支持多语言（中文、英文、日文）
-- 支持 ESP32-C3、ESP32-S3、ESP32-P4 芯片平台
-- 通过设备端 MCP 实现设备控制（音量、灯光、电机、GPIO 等）
-- 通过云端 MCP 扩展大模型能力（智能家居控制、PC桌面操作、知识搜索、邮件收发等）
-- 自定义唤醒词、字体、表情与聊天背景，支持网页端在线修改 ([自定义Assets生成器](https://github.com/78/xiaozhi-assets-generator))
+> 本 README 替代上游 xiaozhi 首页说明。`README_en.md`、`README_ja.md` 仍为上游原文，尚未同步本项目内容。
 
-## 硬件
+---
 
-### 面包板手工制作实践
+## 二、硬件基线
 
-详见飞书文档教程：
+| 器件 | 型号 / 规格 | 接口 | 用途 |
+|---|---|---|---|
+| 主控 | ESP32-S3-WROOM-1-N16R8（8 MB PSRAM / 16 MB Flash） | — | 语音、显示、控制、网络 |
+| 麦克风 | INMP441 模块 | I2S | 语音输入 |
+| 功放 | MAX98357 模块 | I2S | 语音输出 |
+| 显示屏 | SSD1306 128×64（HS96L03W2C03） | I2C | 表情与状态提示 |
+| 舵机 | SG90 / MG90 ×4 | PWM | 每条腿 1 个，共 4 自由度 |
+| 供电 | 双节 14500（两串） | — | 整机供电 |
+| 稳压 | AMS1117-5.0 / AMS1117-3.3 | — | 5 V / 3.3 V 电压轨 |
+| 控制台 | UART | GPIO44 / GPIO43 | 日志输出 |
 
-👉 [《小智 AI 聊天机器人百科全书》](https://ccnphfhqs21z.feishu.cn/wiki/F5krwD16viZoF0kKkvDcrZNYnhb?from=from_copylink)
+- 板框尺寸：90.0 × 60.0 mm，单板集成主控、稳压、音频、显示与舵机接口。
+- 音频采样：输入 16000 Hz、输出 24000 Hz。两者不一致是有意的板级设计，任何重采样或转发逻辑必须按此对齐，否则出现变速播放。
 
-面包板效果图如下：
+<p align="center">
+  <img src="docs/images/robot-board.jpg" alt="焊装完成的整机主板" width="430">
+</p>
+<p align="center"><sub>焊装完成的主板：ESP32-S3-WROOM-1 模组、AMS1117-5.0 / -3.3 双稳压、KEY1 / KEY2、舵机排针；FPC1 按要求留空</sub></p>
 
-![面包板效果图](docs/v1/wiring2.jpg)
 
-### 支持 70 多个开源硬件（仅展示部分）
+---
 
-- <a href="https://oshwhub.com/li-chuang-kai-fa-ban/li-chuang-shi-zhan-pai-esp32-s3-kai-fa-ban" target="_blank" title="立创·实战派 ESP32-S3 开发板">立创·实战派 ESP32-S3 开发板</a>
-- <a href="https://github.com/espressif/esp-box" target="_blank" title="乐鑫 ESP32-S3-BOX3">乐鑫 ESP32-S3-BOX3</a>
-- <a href="https://docs.m5stack.com/zh_CN/core/CoreS3" target="_blank" title="M5Stack CoreS3">M5Stack CoreS3</a>
-- <a href="https://docs.m5stack.com/en/atom/Atomic%20Echo%20Base" target="_blank" title="AtomS3R + Echo Base">M5Stack AtomS3R + Echo Base</a>
-- <a href="https://gf.bilibili.com/item/detail/1108782064" target="_blank" title="神奇按钮 2.4">神奇按钮 2.4</a>
-- <a href="https://www.waveshare.net/shop/ESP32-S3-Touch-AMOLED-1.8.htm" target="_blank" title="微雪电子 ESP32-S3-Touch-AMOLED-1.8">微雪电子 ESP32-S3-Touch-AMOLED-1.8</a>
-- <a href="https://github.com/Xinyuan-LilyGO/T-Circle-S3" target="_blank" title="LILYGO T-Circle-S3">LILYGO T-Circle-S3</a>
-- <a href="https://oshwhub.com/tenclass01/xmini_c3" target="_blank" title="虾哥 Mini C3">虾哥 Mini C3</a>
-- <a href="https://oshwhub.com/movecall/cuican-ai-pendant-lights-up-y" target="_blank" title="Movecall CuiCan ESP32S3">璀璨·AI 吊坠</a>
-- <a href="https://github.com/WMnologo/xingzhi-ai" target="_blank" title="无名科技Nologo-星智-1.54">无名科技 Nologo-星智-1.54TFT</a>
-- <a href="https://www.seeedstudio.com/SenseCAP-Watcher-W1-A-p-5979.html" target="_blank" title="SenseCAP Watcher">SenseCAP Watcher</a>
-- <a href="https://www.bilibili.com/video/BV1BHJtz6E2S/" target="_blank" title="ESP-HI 超低成本机器狗">ESP-HI 超低成本机器狗</a>
+## 三、引脚分配
 
-<div style="display: flex; justify-content: space-between;">
-  <a href="docs/v1/lichuang-s3.jpg" target="_blank" title="立创·实战派 ESP32-S3 开发板">
-    <img src="docs/v1/lichuang-s3.jpg" width="240" />
-  </a>
-  <a href="docs/v1/espbox3.jpg" target="_blank" title="乐鑫 ESP32-S3-BOX3">
-    <img src="docs/v1/espbox3.jpg" width="240" />
-  </a>
-  <a href="docs/v1/m5cores3.jpg" target="_blank" title="M5Stack CoreS3">
-    <img src="docs/v1/m5cores3.jpg" width="240" />
-  </a>
-  <a href="docs/v1/atoms3r.jpg" target="_blank" title="AtomS3R + Echo Base">
-    <img src="docs/v1/atoms3r.jpg" width="240" />
-  </a>
-  <a href="docs/v1/magiclick.jpg" target="_blank" title="神奇按钮 2.4">
-    <img src="docs/v1/magiclick.jpg" width="240" />
-  </a>
-  <a href="docs/v1/waveshare.jpg" target="_blank" title="微雪电子 ESP32-S3-Touch-AMOLED-1.8">
-    <img src="docs/v1/waveshare.jpg" width="240" />
-  </a>
-  <a href="docs/v1/lilygo-t-circle-s3.jpg" target="_blank" title="LILYGO T-Circle-S3">
-    <img src="docs/v1/lilygo-t-circle-s3.jpg" width="240" />
-  </a>
-  <a href="docs/v1/xmini-c3.jpg" target="_blank" title="虾哥 Mini C3">
-    <img src="docs/v1/xmini-c3.jpg" width="240" />
-  </a>
-  <a href="docs/v1/movecall-cuican-esp32s3.jpg" target="_blank" title="CuiCan">
-    <img src="docs/v1/movecall-cuican-esp32s3.jpg" width="240" />
-  </a>
-  <a href="docs/v1/wmnologo_xingzhi_1.54.jpg" target="_blank" title="无名科技Nologo-星智-1.54">
-    <img src="docs/v1/wmnologo_xingzhi_1.54.jpg" width="240" />
-  </a>
-  <a href="docs/v1/sensecap_watcher.jpg" target="_blank" title="SenseCAP Watcher">
-    <img src="docs/v1/sensecap_watcher.jpg" width="240" />
-  </a>
-  <a href="docs/v1/esp-hi.jpg" target="_blank" title="ESP-HI 超低成本机器狗">
-    <img src="docs/v1/esp-hi.jpg" width="240" />
-  </a>
-</div>
+> **下表是对板级 `config.h` 的转述，不是依据。** 引脚号、采样率、时序参数在使用前必须回到 `main/boards/eda-robot-pro/config.h` 核对——该文件是唯一真源，任何 `.cc` 中不得出现引脚字面量。
 
-## 软件
+| 功能 | 信号 | 引脚 |
+|---|---|---|
+| 左前腿舵机 | PWM | GPIO47 |
+| 左后腿舵机 | PWM | GPIO21 |
+| 右前腿舵机 | PWM | GPIO9 |
+| 右后腿舵机 | PWM | GPIO10 |
+| OLED | SDA / SCL | GPIO12 / GPIO13 |
+| 麦克风 INMP441 | WS / SCK / DIN | GPIO17 / GPIO16 / GPIO18 |
+| 扬声器 MAX98357 | DOUT / BCLK / LRCK | GPIO40 / GPIO39 / GPIO38 |
+| 下载跳线（丝印 H1） | BOOT | GPIO0 |
+| 触摸说话键（丝印 KEY1） | TOUCH | GPIO14 |
+| 模式切换键（丝印 KEY2） | KEY2 | GPIO11 |
 
-### 固件烧录
+---
 
-新手第一次操作建议先不要搭建开发环境，直接使用免开发环境烧录的固件。
+## 四、软件栈
 
-固件默认接入 [xiaozhi.me](https://xiaozhi.me) 官方服务器，个人用户注册账号可以免费使用 Qwen 实时模型。
+| 组成 | 版本 / 状态 | 说明 |
+|---|---|---|
+| 应用框架 | xiaozhi-esp32 2.5.2 | 语音交互、显示、MCP、OTA 基础设施 |
+| 开发框架 | ESP-IDF 6.1.1 | 已编译并烧录实机；5.5.6 不再作为并存版本维护 |
+| 构建产物 | `xiaozhi.bin` | 编译后按输出的分区占用核对余量 |
+| 动作接口 | MCP 工具调用 | 由语言模型发起，固件侧限幅 |
+| 模式管理 | 自研 `dog_mode` | 三种模式热切换，模式记入 NVS |
+| 目标芯片 | ESP32-S3（N16R8） | 分区表 `partitions/v1/16m.csv` |
 
-👉 [新手烧录固件教程](https://ccnphfhqs21z.feishu.cn/wiki/Zpz4wXBtdimBrLk25WdcXzxcnNS)
+---
 
-### 开发环境
+## 五、仓库结构与板级文件
 
-- Cursor 或 VSCode
-- 安装 ESP-IDF 插件，选择 SDK 版本 5.4 或以上
-- Linux 比 Windows 更好，编译速度快，也免去驱动问题的困扰
-- 本项目使用 Google C++ 代码风格，提交代码时请确保符合规范
+```
+eda-robotpro-main/
+├── main/
+│   ├── boards/eda-robot-pro/    ← 本项目的全部自研代码
+│   ├── application.cc           ← 上游，1 处改动
+│   └── ...
+├── docs/                        ← 上游协议文档
+├── partitions/v1/16m.csv
+├── sdkconfig.defaults*
+└── CMakeLists.txt
+```
 
-### 开发者文档
+### 板级文件（`main/boards/eda-robot-pro/`）
 
-- [自定义开发板指南](docs/custom-board.md) - 学习如何为小智 AI 创建自定义开发板
-- [MCP 协议物联网控制用法说明](docs/mcp-usage.md) - 了解如何通过 MCP 协议控制物联网设备
-- [MCP 协议交互流程](docs/mcp-protocol.md) - 设备端 MCP 协议的实现方式
-- [MQTT + UDP 混合通信协议文档](docs/mqtt-udp.md)
-- [一份详细的 WebSocket 通信协议文档](docs/websocket.md)
+| 文件 | 行数 | 职责 |
+|---|---|---|
+| `config.h` | 44 | 引脚、采样率、按键等全部硬件常量的唯一真源 |
+| `eda_robot_pro.cc` | 200 | 板型注册、按键回调、网络启动流程 |
+| `eda_dog_controller.cc` | 448 | 动作控制器、动作队列、MCP 工具注册 |
+| `eda_dog_movements.cc` / `.h` | 576 / 91 | 四足动作序列实现（步态层） |
+| `oscillator.cc` / `.h` | 152 / 82 | 舵机振荡器与限速（输出抽象层） |
+| `dog_mode.cc` / `.h` | 220 / 96 | 三模式管理、切换任务、NVS 记忆 |
+| `dog_web_server.cc` / `.h` | 359 / 59 | STA 网页服务、路由、鉴权、冷却 |
+| `dog_web_page.h` | 228 | 内联 HTML/CSS/JS 控制页，无外部资源 |
+| `dog_web_api.h` | 46 | 网页层与动作层的唯一接口声明 |
+| `dog_web_config.h` | 50 | 网页可调参数集中处 |
+| `dog_ble_speaker.cc` / `.h` | 381 / 72 | BLE PCM 接收与播放线程 |
+| `dog_ble_config.h` | 52 | BLE 服务、特征、链路参数 |
+| `config.json` / `README.md` | — | 板型描述与接线文档 |
 
-## 大模型配置
+**待推送（仅存在于开发机工作区，尚未进入本仓库）**
 
-如果你已经拥有一个小智 AI 聊天机器人设备，并且已接入官方服务器，可以登录 [xiaozhi.me](https://xiaozhi.me) 控制台进行配置。
+| 文件 | 行数 | 职责 |
+|---|---|---|
+| `dog_key2.cc` / `.h` | 144 / 59 | KEY2 按键状态机（本地独立实现） |
+| `docs/modes.md` | — | 三种工作模式实现说明 |
+| `tools/ble_sender.html` | — | BLE 音箱模式的 Web Bluetooth 发送页 |
 
-👉 [后台操作视频教程（旧版界面）](https://www.bilibili.com/video/BV1jUCUY2EKM/)
+> 远端 `dog_mode.cc` 内已用上游 `Button` 类注册 KEY2 的短按 / 长按回调，模式切换在 `f99a884` 即可用；`dog_key2.*` 是本地另行抽出的状态机，未推送只影响其本身与设计口径一致性。蓝牙音箱模式缺少 `tools/ble_sender.html` 时手机端无发送页面，需自行补。
 
-## 相关开源项目
+---
 
-在个人电脑上部署服务器，可以参考以下第三方开源的项目：
+## 六、架构：四层单向依赖
 
-- [xinnan-tech/xiaozhi-esp32-server](https://github.com/xinnan-tech/xiaozhi-esp32-server) Python 服务器
-- [joey-zhou/xiaozhi-esp32-server-java](https://github.com/joey-zhou/xiaozhi-esp32-server-java) Java 服务器
-- [AnimeAIChat/xiaozhi-server-go](https://github.com/AnimeAIChat/xiaozhi-server-go) Golang 服务器
+上层的可以调用下层，反向依赖一律禁止。
 
-使用小智通信协议的第三方客户端项目：
+```
+   MCP 工具层        self.dog.* / self.battery.*   参数校验 + 限幅 + 入队，立即返回
+        ↓
+   步态层           eda_dog_movements.cc          动作序列，禁止任何硬件调用
+        ↓
+   输出抽象层       oscillator.cc                 角度限速、三重限幅
+        ↓
+   硬件层           config.h + LEDC / I2S / I2C    引脚只在此出现
+```
 
-- [huangjunsen0406/py-xiaozhi](https://github.com/huangjunsen0406/py-xiaozhi) Python 客户端
-- [TOM88812/xiaozhi-android-client](https://github.com/TOM88812/xiaozhi-android-client) Android 客户端
-- [100askTeam/xiaozhi-linux](http://github.com/100askTeam/xiaozhi-linux) 百问科技提供的 Linux 客户端
-- [78/xiaozhi-sf32](https://github.com/78/xiaozhi-sf32) 思澈科技的蓝牙芯片固件
-- [QuecPython/solution-xiaozhiAI](https://github.com/QuecPython/solution-xiaozhiAI) 移远提供的 QuecPython 固件
+| 层级 | 职责 | 关键约束 |
+|---|---|---|
+| MCP 工具层 | 接收语言模型传来的动作请求 | 只做参数校验、限幅与入队，立即返回 |
+| 步态层 | 行走、转向、坐站、伸展、抖身等动作序列 | 不得出现任何硬件调用 |
+| 输出抽象层 | 舵机角度与限速 | 三重限幅在中位补偿之后执行 |
+| 硬件层 | PWM、I2S、I2C 引脚操作 | 引脚只在 `config.h` 出现 |
 
-## 关于项目
+分层的目的是**可验证**：步态层不含硬件调用，才能在 PC 上离线跑通动作序列；否则每次步态调整都必须占用一台实机。
 
-这是一个由虾哥开源的 ESP32 项目，以 MIT 许可证发布，允许任何人免费使用，修改或用于商业用途。
+---
 
-我们希望通过这个项目，能够帮助大家了解 AI 硬件开发，将当下飞速发展的大语言模型应用到实际的硬件设备中。
+## 七、MCP 工具接口
 
-如果你有任何想法或建议，请随时提出 Issues 或加入 QQ 群：1011329060
+固件向语言模型暴露 14 个工具，全部以 `self.dog` 前缀命名。
 
-## Star History
+| 类别 | 工具 | 说明 |
+|---|---|---|
+| 运动 | `walk`、`turn` | 步数 1–100，速度 500–2000，方向 ±1 |
+| 姿态 | `sit`、`stand`、`stretch`、`shake` | 姿态类动作 |
+| 单腿 | `lift_left_front_leg`、`lift_left_rear_leg`、`lift_right_front_leg`、`lift_right_rear_leg` | 四腿分别抬起 |
+| 安全 | `stop` | 最高优先级，清队列并归中位 |
+| 标定 | `set_trim`、`get_trims` | 四路舵机中位微调 |
+| 状态 | `get_status` | 队列、姿态与运行状态 |
+| 电源 | `battery.get_level` | 电量读取 |
 
-<a href="https://star-history.com/#78/xiaozhi-esp32&Date">
- <picture>
-   <source media="(prefers-color-scheme: dark)" srcset="https://api.star-history.com/svg?repos=78/xiaozhi-esp32&type=Date&theme=dark" />
-   <source media="(prefers-color-scheme: light)" srcset="https://api.star-history.com/svg?repos=78/xiaozhi-esp32&type=Date" />
-   <img alt="Star History Chart" src="https://api.star-history.com/svg?repos=78/xiaozhi-esp32&type=Date" />
- </picture>
-</a>
+**硬性约束**
+
+- 回调只做参数校验、限幅与入队，立即返回，不执行完整动作序列。
+- 语言模型传来的参数不可信：步数、速度、方向必须夹到安全范围，否则会堵转烧舵机。
+- `stop` 必须始终可用且优先级最高。
+- 连续行走不是新增步态原语，而是 `walk` 的步数上限放宽到 1–100，一次调用连续执行多步。
+
+---
+
+## 八、三种工作模式
+
+由 KEY2（GPIO11）热切换，不重启。同一时刻只有一个模式持有 I2S 音频通道。
+
+| 模式 | 枚举 | 音频通道 | 网络 | 手机侧 |
+|---|---|---|---|---|
+| AI 聊天 | `kAi` | 小智（唤醒词 / 按住说话） | STA 连路由器 | 不需要 |
+| WiFi 网页遥控 | `kWeb` | 无，主动让出 I2S | STA 连路由器，手机同局域网 | 浏览器访问设备 IP |
+| 蓝牙音箱 | `kBle` | BLE GATT PCM 写入 I2S | STA 保留，供切回时使用 | Web Bluetooth 发送端 |
+
+- **短按**（按下不足 800 ms 后松开）：按「AI 聊天 → WiFi 网页遥控 → 蓝牙音箱」循环，实现为 `SwitchNext()`，序号取模 3。
+- **长按**（按住达 `DOG_KEY2_LONG_PRESS_MS` = 800 ms）：**仅在 AI 聊天模式**进入配网；网页与蓝牙模式直接返回，并在屏幕提示「长按配网仅在 AI 模式可用」。
+- 短按与长按由 `Button` 的 `OnClick` / `OnLongPress` 各自触发，一次按下只产生一个事件。
+- 当前模式记入 NVS（`dog_mode/mode`），重启后恢复；读取值越界时回落到 `kAi`。
+
+> **口径冲突**：复刻指南 v1.3 记为「在 AI 与网页模式进入配网」，而远端 `dog_mode.cc` 的 `EnterProvisioning()` 对非 `kAi` 模式一律返回。本 README 以代码为准，见「待确认事项」第 5 条。
+
+---
+
+## 九、网页遥控
+
+设备作为 STA 接入路由器，与 AI 模式共用同一条连接；进入网页模式只启动 80 端口 HTTP 服务，不触碰射频状态。设备 IP 显示在 OLED 上并打印进串口日志。
+
+| 方法 | 路径 | 说明 |
+|---|---|---|
+| GET | `/` | 控制页，内联 HTML，无外部资源 |
+| GET | `/api/status` | 设备状态 JSON |
+| POST | `/api/motion` | 执行一次动作 |
+| POST | `/api/stop` | 立即停止并归位 |
+
+| HTTP | 场景 | 页面提示 |
+|---|---|---|
+| 400 | 动作参数缺失或不识别 | 失败：unknown act |
+| 401 | 令牌不正确 | 令牌错误，请填设备日志中的 4 位数字 |
+| 409 | 上一条动作仍在执行 | 上一条动作还没做完 |
+| 429 | 距上次运动不足冷却时间 | 点击太快，已忽略 |
+
+**安全限制**
+
+1. 令牌鉴权（请求头 `X-Dog-Token`，存 NVS `dog_web/token`），未带或错误一律 401。
+2. 单动作互斥，忙时返回 409，拒绝排队。
+3. 步数夹到 1–4，周期夹到 500–2000 ms。
+4. 运动冷却 600 ms，姿态动作不受限。
+5. 停止永远可用且优先级最高：清队列、结束动作任务、归中位。
+6. 上电先归中位；舵机限速默认 240 °/s。
+
+**页面模型**：每次点击执行一次固定步数的动作，不支持按住持续行走。需要走更远时，用 MCP 的 `walk` 提高步数，或分多次点击。
+
+---
+
+## 十、编译与烧录
+
+### 环境
+
+| 项目 | 要求 |
+|---|---|
+| 开发框架 | ESP-IDF 6.1.1（当前唯一采用版本） |
+| 板型宏 | `CONFIG_BOARD_TYPE_EDA_ROBOT_PRO=y`（menuconfig 中显示为「嘉立创EDA-Robot-PRO」） |
+| 分区表 | `partitions/v1/16m.csv`（由板级 `config.json` 自动追加） |
+| 显示驱动 | `CONFIG_OLED_SSD1306_128X64=y` |
+| 串口 | USB 转串口 CH340，需预装驱动 |
+
+### 编译
+
+```bash
+idf.py set-target esp32s3
+idf.py menuconfig      # Board Type 选择「嘉立创EDA-Robot-PRO」
+idf.py build
+```
+
+成功判据：结束出现 `Project build complete`，且分区余量不报溢出。若报组件解析失败，先检查 IDF 版本与组件管理器网络，不要直接改板级代码。
+
+### 烧录
+
+本板**没有独立的 BOOT 按键**，下载模式靠短接 H1 跳线（GPIO0 与地）进入。
+
+```bash
+idf.py -p COMx flash monitor
+```
+
+| 步骤 | 操作 | 成功判据 |
+|---|---|---|
+| 1 连接 | 数据线接板载 USB 口 | 设备管理器出现新串口 |
+| 2 进下载 | 短接 H1 两针，保持短接并复位或重新上电 | 烧录工具识别到串口并开始握手 |
+| 3 烧录 | 执行 flash 并打开串口监视 | 出现写入进度并正常退出 |
+| 4 松开 | 断开 H1 短接，设备自动复位 | 出现启动日志，OLED 点亮 |
+| 5 归中 | 等待初始化完成 | 舵机回到中位 |
+
+> **杜邦线在烧录结束后必须断开**，否则设备每次上电都停在下载模式而不进入应用。
+
+---
+
+## 十一、首次开机与配网
+
+首次开机不需要按任何键：若 NVS 中没有可用 WiFi 记录，设备自动进入配网模式并对外发出配网热点。已联网后需要重配时，在 AI 聊天模式下长按 KEY2 800 ms 触发。两者最终落到同一个配网页。
+
+| 步骤 | 操作 | 判据 |
+|---|---|---|
+| 1 | 首次上电，不做任何按键操作 | 舵机归中、屏幕点亮、自动进入配网 |
+| 2 | 手机连接设备发出的配网热点 | 热点列表出现对应项，连接成功 |
+| 3 | 填 2.4 GHz WiFi 名称与密码 | 页面提示提交成功 |
+| 4 | 等待设备自动重启并联网 | 串口打印连接成功 |
+| 5 | 联网后按需切模式 | OLED 显示设备 IP |
+
+- 设备**只支持 2.4 GHz 频段**，5 GHz 名下的 SSID 不会出现在扫描结果里。
+- 长按配网采用「写标志位后重启」，而非运行期直接调用上游配网入口——后者会二次初始化 WiFi，失败即 abort，现场表现为重启了但配网热点从未出现。
+
+---
+
+## 十二、功能自检
+
+首次试动作时把机体架空或放在软垫上，避免上电姿态动作撞到桌面。
+
+| 序号 | 项目 | 通过判据 |
+|---|---|---|
+| 1 | 语音唤醒 | 唤醒词可稳定触发，不误触发 |
+| 2 | 语音对话 | 提问后有语音应答，链路不中断 |
+| 3 | 前进 / 后退 | 按指令方向移动，姿态不塌 |
+| 4 | 转向 | 左右转向可区分 |
+| 5 | 连续行走 | 一次指令走多步，中途不散架 |
+| 6 | 坐 / 站、抬腿、伸展抖身 | 动作完整执行，无异响与堵转 |
+| 7 | OLED 表情 | 对话与待机状态下表情可切换 |
+| 8 | 电量显示 | 屏幕读数与实际电量趋势一致 |
+| 9 | 网页归位 | 点击后四足回到站姿 |
+| 10 | 网页前进 | 执行设定步数后停止 |
+| 11 | 连点保护 | 第二次起出现「上一条未完成」或「点击太快」提示 |
+| 12 | 停止优先 | 任意时刻点击停止，立即归位并清空队列 |
+
+第 1–8 项不依赖网页，可在 AI 模式下完成；第 9–12 项依赖网页遥控，该功能当前尚不成熟，建议只作功能确认，不作为验收门槛。
+
+---
+
+## 十三、多台差异化配置
+
+硬件与固件完全相同，差异只体现在**唤醒词、设备名、OLED 表情**三项，均在设备配网页或小智后台修改资源，不重新编译固件；保存后重启生效。
+
+<p align="center">
+  <img src="docs/images/robot-fleet.jpg" alt="同批复刻的多台整机" width="640">
+</p>
+<p align="center"><sub>同批复刻的整机：硬件与固件一致，仅资源文件不同；OLED 屏上可直接读到各机状态</sub></p>
+
+
+> **注意设计与实现的偏差**：项目早期设想用 `DOG_ID` + `configs/dogNN/` 目录做差异化，但当前代码中并不存在 `DOG_ID` 实现，也没有 `configs` 目录。差异化只走资源文件这一条路，不要按旧设计去找按编号分叉的配置。
+
+建议在机底贴上本机台账：设备名、唤醒词、IP 与令牌。多台同场时凭 IP 区分设备。
+
+---
+
+## 十四、已知问题与技术债
+
+| 优先级 | 问题 | 影响 | 处理方向 |
+|---|---|---|---|
+| 1 | 远端未同步 | 18 个修改文件与 4 个新增文件（含 `dog_key2.*`、`tools/ble_sender.html`、`docs/modes.md`）未提交，本机磁盘故障即丢失三模式与 6.1.1 迁移成果 | 尽快提交并推送 |
+| 2 | 上游组件补丁会被覆盖 | `managed_components/78__esp-wifi-connect/wifi_station.cc` 已手工修改（未连接时 `GetRssi` / `GetChannel` 返回 0，避免 `ESP_ERROR_CHECK` abort 导致反复重启）；删除或升级组件即丢失 | 在工程说明中固定记录，升级后重新应用 |
+| 3 | 网页仍为离散动作 | 不支持按住持续行走 | 用 MCP `walk` 步数或多次点击替代 |
+| 4 | 默认令牌各台相同 | 开放局域网中令牌是唯一闸门，均为 1234 | 逐台改令牌 |
+| 5 | 分区余量与内存占用未重记 | 3.35 MB 与 19% 余量是 5.5.6 时期数据 | 6.1.1 下重新测量 |
+| 6 | `docs/modes.md` 不在仓库 | 模式实现的唯一书面说明缺失 | 随源码一并推送 |
+
+---
+
+## 十五、复刻易错点
+
+- **FPC1（24P 转接座）不焊。** 摄像头拓展已于 2026-11-17 取消，板上无可行焊接空间；留空不影响任何现有功能，不要「顺手补齐」。
+- **下载靠短接 H1，不是按键。** 短接必须在复位或上电那一刻保持，烧录完成后拔线。
+- **KEY1 与 KEY2 同型号**（TS665CJ），仅丝印不同，装配时按丝印就位，不要互换。
+- **SG90 有两种外形尺寸**，安装孔位与舵盘高度不同；开孔、装舵盘、定行程前先量实物，不要按默认值加工。
+- **BOM 不含五金件**：螺丝、铜柱、螺母、垫片在表内零命中，需另列采购清单；14500 电池行的单价与供应商为空，下单前补齐。
+- **结构件未定稿**：顶盖 1.1、零部件 1 / 2（头部屏幕罩）为未完成件，不参与装配；上壳与底盘靠卡扣压紧，螺丝可选。
+- **iOS 无 Web Bluetooth**，蓝牙音箱模式必须用 Android Chrome 或 Edge，且页面须为 HTTPS 或 localhost。
+- **出现舵机异响、卡死或机构干涉时，第一动作永远是停止并归位**，不要在堵转状态下反复试动作，否则几十秒内即可能烧毁舵机或拉坏供电。
+
+---
+
+## 十六、文档索引
+
+| 文档 | 位置 | 说明 |
+|---|---|---|
+| 板级接线与工具说明 | `main/boards/eda-robot-pro/README.md` | 引脚速查与 MCP 工具清单 |
+| 自定义开发板指南 | `docs/custom-board.md` | 上游：如何新增板型 |
+| MCP 使用与协议 | `docs/mcp-usage.md`、`docs/mcp-protocol.md` | 上游：MCP 控制用法与交互流程 |
+| 通信协议 | `docs/websocket.md`、`docs/mqtt-udp.md` | 上游：WebSocket 与 MQTT+UDP |
+| 三种工作模式说明 | `docs/modes.md` | **待推送** |
+| 整机结构装配模型 | `3D/整体装配.step` | STEP AP214，19.5 MB；含底盘 2.1v 与四个脚，舵机与连杆未建模 |
+| EDA Robot Pro 复刻指南 v1.3 | 仓库外（Word 文档） | 物料、焊接、装配、烧录、配网、排查、验收全流程 |
+
+---
+
+## 十七、许可与上游声明
+
+- 本仓库 `LICENSE` 文件为 **MIT**，继承上游 [78/xiaozhi-esp32](https://github.com/78/xiaozhi-esp32)（Copyright © 2025 深圳新智未来科技有限公司 及项目贡献者）。
+- 硬件工程来自嘉立创开源工程 **EDA-RobotPro**，其协议为 **GPL 3.0**；本仓库的板级代码与硬件设计文件如作为其衍生作品分发，需遵循 GPL 3.0。
+- 二者许可不同，分发前请确认适用条款。详见「待确认事项」第 1 条。
+- `docs/images/` 下三张照片为项目成员实拍，取自项目复盘材料，**已排除全部含人脸的画面**；仅用于本项目说明，不含第三方素材。
+
+---
+
+## 待确认事项
+
+| 编号 | 事项 | 现状 | 需要裁定 |
+|---|---|---|---|
+| 1 | 许可口径冲突 | 仓库 `LICENSE` 为 MIT；复刻指南 v1.3 记产品协议为 GPL 3.0 | 统一为一种，或在 README 中明确分层（固件 MIT / 硬件与板级 GPL 3.0） |
+| 2 | 同批复刻台数 | 复刻指南 v1.1 起按单台口径统一；项目周实际为多台同批 | 台数以哪个为准 |
+| 3 | `DOG_ID` 机制 | 代码规范要求 `DOG_ID` + `configs/dogNN/`；实际代码无此实现，走资源文件 | 修订规范，或补齐实现 |
+| 4 | 源码基线 | 本 README 对应远端 `f99a884`，缺 `dog_key2.*` 与 `docs/modes.md` | 源码推送后重新校准相关章节 |
+| 5 | KEY2 长按行为 | 代码仅 `kAi` 模式生效；复刻指南 v1.3 记为 AI 与网页模式均可 | 以代码为准修订指南，或改代码放开网页模式 |
+
+---
+
+## 变更记录
+
+| 版本 | 日期 | 变更内容 |
+|---|---|---|
+| v1.0 | 2026-12-05 | 初版。以《EDA-Robot Pro 复刻指南 v1.3》为事实基准，结合上游 xiaozhi-esp32 文档与远端 `f99a884` 实际文件清单编写。经源码核对更正指南两处口径：KEY2 短按/长按回调实际已在 `dog_mode.cc` 内实现、长按配网仅 `kAi` 模式生效。标注 3 个待推送文件与 5 项待确认事项。 |
+| v1.1 | 2026-12-05 | 补入实拍图片 3 张（整机封面、焊装主板、同批整机），新增 `docs/images/` 目录。图片取自项目复盘 PPT 的 17 张内嵌图，逐张筛选后剔除 11 张含人物画面，仅保留无人物实物照；长边压至 1600 px，单张 230–250 KB。 |
+| v1.2 | 2026-12-05 | 文档索引补入 `3D/整体装配.step`（整机结构装配模型），标注其覆盖范围与未建模件。 |
