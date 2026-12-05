@@ -3,14 +3,14 @@
 **基于嘉立创开源工程 EDA-RobotPro 的 AI 语音四足机器狗复刻工程。硬件按官方板原样复刻、零改动；软件以 xiaozhi-esp32 为基线，新增板级 BSP、四足步态、MCP 动作工具与三种工作模式。**
 
 <p align="center">
-  <img src="docs/images/robot-hero.jpg" alt="EDA Robot Pro 整机" width="640">
+  <img src="docs/images/robot-fleet.jpg" alt="同批复刻的 EDA Robot Pro 整机" width="680">
 </p>
-<p align="center"><sub>整机实拍：四自由度舵机、3D 打印底盘与脚、SSD1306 表情屏（图示为待机表情）</sub></p>
+<p align="center"><sub>同批复刻的整机：四自由度舵机、3D 打印底盘与脚、SSD1306 表情屏；硬件与固件完全一致，仅资源文件不同</sub></p>
 
 
 | 项 | 内容 |
 |---|---|
-| 文档版本 | README v1.3 |
+| 文档版本 | README v1.4 |
 | 编制日期 | 2026-12-05 |
 | 对应源码 | 远端 `main` / `1`，HEAD `f99a884` |
 | 状态 | 固件已编译、烧录并实机验证；网页遥控可运行但尚不成熟 |
@@ -328,9 +328,9 @@ idf.py -p COMx flash monitor
 硬件与固件完全相同，差异只体现在**唤醒词、设备名、OLED 表情**三项，均在设备配网页或小智后台修改资源，不重新编译固件；保存后重启生效。
 
 <p align="center">
-  <img src="docs/images/robot-fleet.jpg" alt="同批复刻的多台整机" width="640">
+  <img src="docs/images/robot-hero.jpg" alt="单台整机" width="520">
 </p>
-<p align="center"><sub>同批复刻的整机：硬件与固件一致，仅资源文件不同；OLED 屏上可直接读到各机状态</sub></p>
+<p align="center"><sub>单台整机：每台的硬件与固件都长这样，差异只在唤醒词、设备名与 OLED 表情等资源文件</sub></p>
 
 
 > **注意设计与实现的偏差**：项目早期设想用 `DOG_ID` + `configs/dogNN/` 目录做差异化，但当前代码中并不存在 `DOG_ID` 实现，也没有 `configs` 目录。差异化只走资源文件这一条路，不要按旧设计去找按编号分叉的配置。
@@ -384,7 +384,7 @@ idf.py -p COMx flash monitor
 - 本仓库 `LICENSE` 文件为 **MIT**，继承上游 [78/xiaozhi-esp32](https://github.com/78/xiaozhi-esp32)（Copyright © 2025 深圳新智未来科技有限公司 及项目贡献者）。
 - 硬件工程来自嘉立创开源工程 **EDA-RobotPro**，其协议为 **GPL 3.0**；本仓库的板级代码与硬件设计文件如作为其衍生作品分发，需遵循 GPL 3.0。
 - 二者许可不同，分发前请确认适用条款。详见「待确认事项」第 1 条。
-- `docs/images/` 下三张照片为项目成员实拍，取自项目复盘材料，**已排除全部含人脸的画面**；仅用于本项目说明，不含第三方素材。
+- `docs/images/` 下四张照片为项目成员实拍，取自项目复盘材料，**已排除全部含人脸的画面**；仅用于本项目说明，不含第三方素材。
 
 ---
 
@@ -408,3 +408,4 @@ idf.py -p COMx flash monitor
 | v1.1 | 2026-12-05 | 补入实拍图片 3 张（整机封面、焊装主板、同批整机），新增 `docs/images/` 目录。图片取自项目复盘 PPT 的 17 张内嵌图，逐张筛选后剔除 11 张含人物画面，仅保留无人物实物照；长边压至 1600 px，单张 230–250 KB。 |
 | v1.2 | 2026-12-05 | 文档索引补入 `3D/整体装配.step`（整机结构装配模型），标注其覆盖范围与未建模件。 |
 | v1.3 | 2026-12-05 | 第二节补入单台物料平铺实拍图（`docs/images/robot-parts.jpg`），置于硬件构成表之前。 |
+| v1.4 | 2026-12-05 | 首页封面改用同批整机图（`robot-fleet.jpg`），原单机图（`robot-hero.jpg`）移至第十三节并改写图注，避免同图重复出现。 |
