@@ -1,3 +1,11 @@
+> **本仓库已归档（2026-12-05），不再接受更新。**
+>
+> 项目已更名为 **HaiRong Mini Robot**，仓库迁移至：<https://github.com/ZYJ-HAK/hai-rong-mini-robot>
+>
+> 本仓库仅作历史留档，内容停留在 EDA Robot Pro 命名期：板级目录 `main/boards/eda-robot-pro/`、板型宏 `CONFIG_BOARD_TYPE_EDA_ROBOT_PRO`、类名 `EDARobotPro` 均为旧口径；新增功能、许可分层（固件 MIT / 板级与硬件 GPL-3.0）与制板工程均在新仓库。
+
+---
+
 # EDA Robot Pro 四足机器狗
 
 **基于嘉立创开源工程 EDA-RobotPro 的 AI 语音四足机器狗复刻工程。硬件按官方板原样复刻、零改动；软件以 xiaozhi-esp32 为基线，新增板级 BSP、四足步态、MCP 动作工具与三种工作模式。**
