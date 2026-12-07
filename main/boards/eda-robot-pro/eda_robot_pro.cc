@@ -270,17 +270,34 @@ private:
     // 切换 AI 模式 / 相声模式。相声模式下屏幕只显示放大的表情。
     void ToggleShowMode() {
         show_mode_ = !show_mode_;
-        if (display_ != nullptr) {
-            display_->SetShowMode(show_mode_);
-        }
+        Application& app = Application::GetInstance();
+        AudioService& audio = app.GetAudioService();
+
         if (show_mode_) {
-            ESP_LOGI(TAG, "切换到相声模式");
+            // 进相声模式：先掐断 AI 的输入输出，避免抢麦、误唤醒与混音
+            app.AbortSpeaking(kAbortReasonNone);
+            app.StopListening();
+            audio.EnableWakeWordDetection(false);
+            audio.EnableVoiceProcessing(false);
+            // 清掉可能还挂在队列里的 AI 语音包
+            audio.ResetDecoder();
+            if (display_ != nullptr) {
+                display_->SetShowMode(true);
+            }
+            ESP_LOGI(TAG, "切换到相声模式（AI 唤醒已关闭）");
             StartDuetShow();
         } else {
-            ESP_LOGI(TAG, "切换到 AI 模式");
+            // 回 AI 模式：先停演出音频，再恢复语音链路。
+            // 注意顺序：EnableVoiceProcessing(true) 内部会 ResetDecoder，
+            // 必须在演出音频停止之后调用。
             show::DuetPlayer::Instance().RequestStop();
-            // 立即停声并清掉已入队的包，否则还会响一两秒
             StopDuetAudio();
+            audio.EnableVoiceProcessing(true);
+            audio.EnableWakeWordDetection(true);
+            if (display_ != nullptr) {
+                display_->SetShowMode(false);
+            }
+            ESP_LOGI(TAG, "切换到 AI 模式（唤醒已恢复）");
             // 退出演出后归中位，免得停在跪姿或趴姿上
             EDARobotDogExecuteShowGait(static_cast<int>(show::GaitId::kHome),
                                       1000);
